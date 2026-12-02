@@ -1,0 +1,54 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: docker-dev-secret-change-in-production
+      DEBUG: "True"
+      ALLOWED_HOSTS: localhost,127.0.0.1,0.0.0.0,api,host.docker.internal
+      CORS_ALLOW_ALL_ORIGINS: "True"
+      SQLITE_PATH: /app/data/db.sqlite3
+    volumes:
+      - api_data:/app/data
+      - api_media:/app/media
+    restart: unless-stopped
+
+  admin:
+    build:
+      context: .
+      dockerfile: admin-web/Dockerfile
+      args:
+        VITE_API_URL: http://127.0.0.1:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  mobile:
+    build:
+      context: .
+      dockerfile: mobile/Dockerfile
+      args:
+        EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://host.docker.internal:8000}
+    ports:
+      - "8081:8081"
+      - "19000:19000"
+      - "19001:19001"
+    environment:
+      EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://host.docker.internal:8000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    stdin_open: true
+    tty: true
+    depends_on:
+      - api
+    profiles:
+      - mobile
+
+volumes:
+  api_data:
+  api_media:

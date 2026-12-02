@@ -1,0 +1,29 @@
+# Python
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+backend/db.sqlite3
+backend/media/
+backend/staticfiles/
+backend/.env
+
+# Node
+**/node_modules/
+**/dist/
+**/.expo/
+npm-debug.log*
+
+# Env & secrets
+.env
+!.env.example
+!**/.env.example
+
+# IDE / OS
+.cursor/
+.idea/
+.vscode/
+Thumbs.db
+Desktop.ini
+
+# Docker local overrides
+docker/.env
