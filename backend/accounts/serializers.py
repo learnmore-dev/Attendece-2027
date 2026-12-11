@@ -84,6 +84,12 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError('Invalid email/mobile or password')
         if not authenticated.is_active:
             raise serializers.ValidationError('Account is deactivated. Contact admin.')
+        try:
+            profile = authenticated.employee_profile
+            if not profile.is_active:
+                raise serializers.ValidationError('Account is deactivated. Contact admin.')
+        except EmployeeProfile.DoesNotExist:
+            pass
         data['user'] = authenticated
         return data
 
@@ -209,13 +215,17 @@ class EmployeeUpdateSerializer(serializers.Serializer):
         if 'password' in validated_data:
             user.set_password(validated_data['password'])
         if 'is_active' in validated_data:
-            user.is_active = validated_data['is_active']
+            active = bool(validated_data['is_active'])
+            user.is_active = active
+            instance.is_active = active
         user.save()
 
         profile_fields = [
-            'mobile', 'department', 'designation', 'joining_date', 'is_active',
+            'mobile', 'department', 'designation', 'joining_date',
             'employee_id', 'employment_type',
         ]
+        if 'is_active' not in validated_data:
+            profile_fields.append('is_active')
         for field in profile_fields:
             if field in validated_data:
                 val = validated_data[field]

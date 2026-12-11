@@ -21,7 +21,7 @@ export default function ForgotPasswordScreen() {
     try {
       const res = await requestForgotPassword(email.trim().toLowerCase());
       setMessage(
-        res?.message || 'Agar account hai to reset steps bhej diye gaye. Purana data safe rehta hai.'
+        res?.message || 'If an account exists, reset instructions were sent. Your data is unchanged.'
       );
       if (res?.reset?.uid && res?.reset?.token) {
         router.push({
@@ -44,7 +44,7 @@ export default function ForgotPasswordScreen() {
     <View style={styles.container}>
       <Text style={styles.title}>Forgot password</Text>
       <Text style={styles.help}>
-        Email daalo jo admin ne diya hai. Usi se login hota hai. Naya password set karoge to purani attendance aur leave data delete nahi hoti.
+        Use the email your admin gave you — that is your login. Resetting your password does not delete attendance or leave history.
       </Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {message ? <Text style={styles.ok}>{message}</Text> : null}

@@ -1,6 +1,6 @@
 /**
- * PC par localhost → 127.0.0.1:8000.
- * Phone / LAN se panel (192.168.x.x:5173) → same host :8000 (127.0.0.1 phone par fail hota hai).
+ * On PC localhost → 127.0.0.1:8000.
+ * From phone/LAN (e.g. 192.168.x.x:5173) → same host :8000 (127.0.0.1 fails on the phone).
  */
 export function resolveApiBase() {
   const fromEnv = import.meta.env.VITE_API_URL?.replace(/\/$/, '');

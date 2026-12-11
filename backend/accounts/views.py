@@ -159,15 +159,15 @@ class ForgotPasswordView(APIView):
 
         if emailed:
             msg = (
-                'Password reset link aapke email par bhej diya gaya. '
-                'Link kholo → app mein naya password set karein.'
+                'Password reset link sent to your email. '
+                'Open the link to set a new password in the app.'
             )
         elif settings.DEBUG:
-            msg = 'Dev mode: email skip — ab seedha naya password set karein.'
+            msg = 'Dev mode: email skipped — set your new password on the next screen.'
         else:
             msg = (
-                'Email server configure nahi hai — admin se SMTP .env set karwayein, '
-                'ya DEBUG mode par dev reset token use karein.'
+                'Email is not configured. Ask admin to set SMTP in .env, '
+                'or use the dev reset token when DEBUG is enabled.'
             )
 
         return success_response(data=data_payload, message=msg)

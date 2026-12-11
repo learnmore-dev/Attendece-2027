@@ -426,7 +426,12 @@ class AdminAttendanceMonthlyExportView(BypassDrfFormatParamMixin, APIView):
         )
 
         report = (request.query_params.get('report') or 'monthly').lower()
-        fmt = (request.query_params.get('format') or 'xlsx').lower()
+        fmt = (
+            request.query_params.get('file_format')
+            or request.query_params.get('format')
+            or getattr(getattr(request, '_request', request), '_export_file_format', None)
+            or 'xlsx'
+        ).lower()
         if fmt not in ('xlsx', 'pdf'):
             return error_response(message='Supported formats: xlsx, pdf')
 

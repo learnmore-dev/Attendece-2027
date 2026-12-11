@@ -18,6 +18,14 @@ class LeaveType(models.Model):
     is_paid = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
     employee_can_apply = models.BooleanField(default=True)
+    applicable_to_intern = models.BooleanField(
+        default=True,
+        help_text='Interns can see and apply when employee_can_apply is on.',
+    )
+    applicable_to_full_time = models.BooleanField(
+        default=True,
+        help_text='Full-time staff can see and apply when employee_can_apply is on.',
+    )
     description = models.TextField(blank=True)
 
     class Meta:

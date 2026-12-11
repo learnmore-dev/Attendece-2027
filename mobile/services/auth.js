@@ -117,10 +117,10 @@ export async function loginWithBiometric() {
   }
   const enabled = await isBiometricUnlockEnabled();
   if (!enabled) {
-    throw new Error('Pehle email/password se login karein aur "Remember Me" on rakhein.');
+    throw new Error('Sign in with email/password first and turn on Remember Me.');
   }
   if (!(await hasStoredSession())) {
-    throw new Error('Saved session nahi hai. Ek baar password se login karein.');
+    throw new Error('No saved session. Sign in with your password once.');
   }
   const ok = await promptBiometric('SmartAttend — sign in');
   if (!ok) {
@@ -130,14 +130,14 @@ export async function loginWithBiometric() {
     await refreshAccessToken();
   } catch {
     await clearSession();
-    throw new Error('Session expire. Dubara email/password se login karein.');
+    throw new Error('Session expired. Sign in again with email and password.');
   }
   const stored = await getStoredUser();
   try {
     await fetchProfile();
   } catch {
     await clearSession();
-    throw new Error('Profile load nahi hui. Password se login try karein.');
+    throw new Error('Could not load profile. Try signing in with your password.');
   }
   await setLocalLogoutFlag(false);
   return (await getStoredUser()) || stored;

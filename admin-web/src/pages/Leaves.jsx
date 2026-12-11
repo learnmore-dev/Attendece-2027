@@ -25,7 +25,7 @@ const emptyLeaveForm = () => ({
   auto_approve: true,
 });
 
-/** Saal ka fixed total — isse zyada kabhi nahi */
+/** Fixed yearly entitlement caps */
 const YEARLY_ENTITLEMENT = {
   WEEK_OFF: 52,
   CL: 12,
@@ -209,7 +209,7 @@ export default function Leaves() {
         });
       }
       if (!any) {
-        setError('Koi change nahi — number badhao ya ghatao, phir Update.');
+        setError('No changes — increase or decrease a value, then Update.');
         return;
       }
       setAdjustRow(null);
@@ -336,9 +336,9 @@ export default function Leaves() {
           >
             <h3 style={{ marginTop: 0 }}>Balance adjust — {adjustRow.employee_name}</h3>
             <p className="muted" style={{ fontSize: 13, marginBottom: 16 }}>
-              Year <strong>{adjustRow.summary?.year ?? year}</strong>. Saal ka total fix hai: week off{' '}
+              Year <strong>{adjustRow.summary?.year ?? year}</strong>. Fixed yearly totals: week off{' '}
               <strong>52</strong>, CL <strong>12</strong>, mandatory <strong>5</strong>, optional <strong>5</strong>.
-              Sirf <strong>kitna bacha hai</strong> badal sakte ho (total se upar nahi).
+              You can only change <strong>remaining available</strong> (not above the yearly cap).
             </p>
             {BALANCE_LINES.map((line) => {
               const block = adjustRow.summary?.[line.summaryKey] || {};
@@ -352,12 +352,12 @@ export default function Leaves() {
                   <div className="balance-adjust-label">
                     <strong>{line.label}</strong>
                     <span className="muted">
-                      Total {total} · ab bacha {was}
+                      Total {total} · available {was}
                       {pending > 0 ? ` · ${pending} pending` : ''}
                     </span>
                   </div>
                   <div className="balance-adjust-controls">
-                    <button type="button" className="btn ghost" aria-label="Kam" onClick={() => bumpAdjust(line.code, -1)}>
+                    <button type="button" className="btn ghost" aria-label="Decrease" onClick={() => bumpAdjust(line.code, -1)}>
                       −
                     </button>
                     <input
@@ -377,7 +377,7 @@ export default function Leaves() {
                         setAdjustAvailable((prev) => ({ ...prev, [line.code]: String(v) }));
                       }}
                     />
-                    <button type="button" className="btn ghost" aria-label="Zyada" onClick={() => bumpAdjust(line.code, 1)}>
+                    <button type="button" className="btn ghost" aria-label="Increase" onClick={() => bumpAdjust(line.code, 1)}>
                       +
                     </button>
                   </div>
@@ -485,7 +485,7 @@ export default function Leaves() {
           </div>
           <p className="muted" style={{ marginBottom: 12 }}>
             Available balances for <strong>{monthLabel}</strong>.{' '}
-            <strong>Adjust</strong> = table wala balance seedha badhao ya ghatao (4 types).
+            <strong>Adjust</strong> increases or decreases available balance for the four leave types.
           </p>
           {loadingBal ? (
             <p className="muted">Loading…</p>
@@ -499,6 +499,7 @@ export default function Leaves() {
                   <th>Casual leave</th>
                   <th>Mandatory holiday</th>
                   <th>Optional holiday</th>
+                  <th>LOP (days taken)</th>
                   <th />
                 </tr>
               </thead>
@@ -532,6 +533,12 @@ export default function Leaves() {
                         {fmtAvail(s.optional_holiday?.available ?? s.optional_holiday?.balance)}
                         {s.optional_holiday?.pending > 0 ? (
                           <span className="muted"> ({s.optional_holiday.pending} pending)</span>
+                        ) : null}
+                      </td>
+                      <td>
+                        {s.loss_of_pay?.display ?? fmtAvail(s.loss_of_pay?.consumed ?? 0)}
+                        {s.loss_of_pay?.pending > 0 ? (
+                          <span className="muted"> ({s.loss_of_pay.pending} pending)</span>
                         ) : null}
                       </td>
                       <td>

@@ -22,12 +22,12 @@ export default function EmployeeLeaves() {
   return (
     <div>
       <h1 className="page-title">My leaves</h1>
-      <p className="muted">Nayi leave apply karne ke liye mobile app use karein.</p>
+      <p className="muted">Apply for new leave in the mobile app.</p>
       {error ? <p className="form-error">{error}</p> : null}
       {loading ? (
         <p className="muted">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="muted">Koi leave request nahi.</p>
+        <p className="muted">No leave requests.</p>
       ) : (
         <div className="card">
           <table className="table">

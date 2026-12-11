@@ -37,17 +37,17 @@ export default function ResetPasswordScreen() {
     setError('');
     setOk('');
     if (!uid || !token || password.length < 8) {
-      setError('Password kam se kam 8 characters hona chahiye.');
+      setError('Password must be at least 8 characters.');
       return;
     }
     if (password !== confirm) {
-      setError('Dono password same hone chahiye.');
+      setError('Passwords must match.');
       return;
     }
     setLoading(true);
     try {
       await resetPassword({ uid, token, new_password: password, confirm_password: confirm });
-      setOk('Password update ho gaya. Ab email aur naye password se login karein.');
+      setOk('Password updated. Sign in with your email and new password.');
       setTimeout(() => router.replace('/(auth)/login'), 1800);
     } catch (e) {
       setError(e.message || 'Reset failed');
@@ -62,8 +62,8 @@ export default function ResetPasswordScreen() {
       {email ? <Text style={styles.emailLine}>Account: {email}</Text> : null}
       <Text style={styles.help}>
         {fromLink
-          ? 'Strong password choose karein. Neeche suggest button se auto password bhi le sakte ho.'
-          : 'Email app se reset link kholo, ya pehle Forgot password step complete karo.'}
+          ? 'Choose a strong password, or use Suggest below.'
+          : 'Open the reset link from your email, or complete Forgot password first.'}
       </Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {ok ? <Text style={styles.ok}>{ok}</Text> : null}
@@ -83,7 +83,7 @@ export default function ResetPasswordScreen() {
             onChangeText={setToken}
             autoCapitalize="none"
           />
-          <Text style={styles.hint}>Pehle Forgot password se email bhejein — app khud yahan le aayegi.</Text>
+          <Text style={styles.hint}>Use Forgot password to request an email — the app opens this screen from the link.</Text>
         </>
       ) : null}
       <TextInput

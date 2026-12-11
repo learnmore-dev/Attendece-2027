@@ -264,8 +264,8 @@ export default function LoginScreen() {
               </Pressable>
               <Text style={styles.biometricHelp}>
                 {bioReady
-                  ? `Quick sign-in enabled${bioHint ? ` for ${bioHint}` : ''}. Pehli baar password + Remember Me chahiye.`
-                  : `Pehle password se login karein (Remember Me on). Phone par ${bioLabel} set hona chahiye.`}
+                  ? `Quick sign-in enabled${bioHint ? ` for ${bioHint}` : ''}. First time: password + Remember Me required.`
+                  : `Sign in with password first (Remember Me on). ${bioLabel} must be set on this device.`}
               </Text>
 
               <Text style={styles.poweredText}>

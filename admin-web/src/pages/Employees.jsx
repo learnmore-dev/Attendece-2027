@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { createEmployee, deleteEmployee, getEmployees, updateEmployee } from '../api';
+import {
+  createEmployee,
+  getEmployees,
+  reactivateEmployee,
+  setEmployeeActive,
+  updateEmployee,
+} from '../api';
 
 function payloadFromForm(form) {
   const body = {
@@ -46,26 +52,61 @@ export default function Employees() {
   const [rows, setRows] = useState([]);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
+  const [okMsg, setOkMsg] = useState('');
   const [saving, setSaving] = useState(false);
+  const [activeFilter, setActiveFilter] = useState('all');
+  const [busyId, setBusyId] = useState(null);
 
-  const load = () => getEmployees().then((r) => setRows(r.data)).catch((e) => setError(e.message));
+  const load = () => {
+    const params =
+      activeFilter === 'active'
+        ? { is_active: 'true' }
+        : activeFilter === 'inactive'
+          ? { is_active: 'false' }
+          : {};
+    return getEmployees({ page_size: 300, ...params })
+      .then((r) => setRows(r.data))
+      .catch((e) => setError(e.message));
+  };
   useEffect(() => {
     load();
-  }, []);
+  }, [activeFilter]);
+
+  const toggleActive = async (row, makeActive) => {
+    if (busyId != null) return;
+    const name = row.full_name || row.email;
+    const ok = window.confirm(
+      makeActive ? `Reactivate ${name}?` : `Deactivate ${name}? They will not be able to sign in.`
+    );
+    if (!ok) return;
+    setError('');
+    setOkMsg('');
+    setBusyId(row.id);
+    try {
+      if (makeActive) await reactivateEmployee(row.id);
+      else await setEmployeeActive(row.id, false);
+      setOkMsg(makeActive ? `${name} reactivated.` : `${name} deactivated.`);
+      await load();
+    } catch (err) {
+      setError(err.message || 'Action failed');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const save = async (e) => {
     e?.preventDefault();
     setError('');
     if (!form.first_name?.trim() || !form.last_name?.trim() || !form.email?.trim()) {
-      setError('First name, last name aur email zaroori hain.');
+      setError('First name, last name, and email are required.');
       return;
     }
     if (!form.id && (!form.password || form.password.length < 8)) {
-      setError('Password kam se kam 8 characters ka hona chahiye (jaise Demo@12345).');
+      setError('Password must be at least 8 characters (e.g. Demo@12345).');
       return;
     }
     if (form.password && form.password.length > 0 && form.password.length < 8) {
-      setError('Naya password kam se kam 8 characters ka hona chahiye.');
+      setError('New password must be at least 8 characters.');
       return;
     }
     setSaving(true);
@@ -89,13 +130,29 @@ export default function Employees() {
       <h1 className="page-title">Employees</h1>
       <div className="page-toolbar">
         <p className="muted page-toolbar-sub">
-          Naya LMT ID auto generate hota hai. Employee mobile app se login karega.
+          A new LMT ID is generated automatically. Employees sign in via the mobile app.
         </p>
         <button type="button" className="btn" onClick={() => setForm({ ...BLANK })}>
           + Add employee
         </button>
       </div>
 
+      <div className="filter-bar card" style={{ marginBottom: 12 }}>
+        <label>
+          Status
+          <select value={activeFilter} onChange={(e) => setActiveFilter(e.target.value)}>
+            <option value="all">All</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
+          </select>
+        </label>
+      </div>
+
+      {okMsg ? (
+        <p className="muted" style={{ color: '#166534', fontWeight: 600 }}>
+          {okMsg}
+        </p>
+      ) : null}
       {error && !form ? <p className="form-error">{error}</p> : null}
 
       <div className="card table-wrap">
@@ -115,7 +172,7 @@ export default function Employees() {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="table-empty">
-                  Koi employee nahi. &quot;Add employee&quot; se pehla user banao.
+                  No employees yet. Use &quot;Add employee&quot; to create the first user.
                 </td>
               </tr>
             ) : (
@@ -128,7 +185,11 @@ export default function Employees() {
                   <td>{r.email}</td>
                   <td>{r.employment_type === 'INTERN' ? 'Intern' : 'Full time'}</td>
                   <td>{r.department || '—'}</td>
-                  <td>{r.is_active ? 'Yes' : 'No'}</td>
+                  <td>
+                    <span style={{ color: r.is_active ? '#047857' : '#b91c1c', fontWeight: 600 }}>
+                      {r.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
                   <td className="table-actions">
                     <button
                       type="button"
@@ -137,17 +198,25 @@ export default function Employees() {
                     >
                       Edit
                     </button>
-                    <button
-                      type="button"
-                      className="btn danger"
-                      onClick={() => {
-                        if (window.confirm(`${r.full_name} deactivate karna hai?`)) {
-                          deleteEmployee(r.id).then(load).catch((err) => setError(err.message));
-                        }
-                      }}
-                    >
-                      Deactivate
-                    </button>
+                    {r.is_active ? (
+                      <button
+                        type="button"
+                        className="btn danger"
+                        disabled={busyId != null}
+                        onClick={() => toggleActive(r, false)}
+                      >
+                        {busyId === r.id ? '…' : 'Deactivate'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busyId != null}
+                        onClick={() => toggleActive(r, true)}
+                      >
+                        {busyId === r.id ? '…' : 'Reactivate'}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))
@@ -170,8 +239,8 @@ export default function Employees() {
             <h3 className="employee-modal-title">{isEdit ? 'Edit employee' : 'New employee'}</h3>
             <p className="muted employee-modal-sub">
               {isEdit
-                ? 'Password khali chhoro agar change nahi karna.'
-                : 'Login email aur password employee ko de dena.'}
+                ? 'Leave password blank to keep the current password.'
+                : 'Share the login email and password with the employee.'}
             </p>
 
             {error && form ? <p className="form-error">{error}</p> : null}
@@ -202,7 +271,7 @@ export default function Employees() {
               <Field
                 label="Email"
                 required
-                hint="App login — same email use hoga"
+                hint="Mobile app login uses this email"
                 className="employee-form-span-2"
               >
                 <input

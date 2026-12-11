@@ -19,7 +19,7 @@ function hostFromUrl(url) {
   }
 }
 
-/** Expo Go / dev: PC ka IP jo Metro use karta hai (hotspot par bhi yahi sahi rehta hai). */
+/** Expo Go / dev: PC IP from Metro (works across hotspot changes). */
 export function getDevMachineHost() {
   const hostUri =
     Constants.expoConfig?.hostUri ??
@@ -44,7 +44,7 @@ export function getDevMachineHost() {
 }
 
 /**
- * API base URL — hotspot/Wi‑Fi switch par stale .env IP ignore karke Metro host use karo.
+ * API base URL — when hotspot/Wi‑Fi changes, prefer Metro host over stale .env IP.
  */
 export function resolveServiceUrl(configured, defaultPort) {
   const trimmed = (configured || '').trim().replace(/\/$/, '');

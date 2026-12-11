@@ -86,7 +86,7 @@ export default function Holidays() {
 
   const previewMobile = form
     ? form.category === 'MANDATORY'
-      ? 'Mobile → Leave → "Mandatory leave" row (Week Off ke bagal)'
+      ? 'Mobile → Leave → "Mandatory leave" row (next to Week Off)'
       : 'Mobile → Leave → Optional calendar + Select button'
     : '';
 
@@ -94,9 +94,9 @@ export default function Holidays() {
     <div className="page">
       <h1 className="page-title">Holidays</h1>
       <p className="muted holiday-admin-note">
-        <strong>Mandatory Holiday</strong> → mobile par apply chips ke bagal <strong>Mandatory leave</strong> row mein
-        dikhega (select nahi). <strong>Optional</strong> → employee app mein calendar + Select. Neeche checkboxes se
-        <strong> Intern / Full-time</strong> control karo.
+        <strong>Mandatory Holiday</strong> appears on mobile under mandatory leave (not selectable).
+        <strong> Optional</strong> holidays use the in-app calendar + Select.
+        Use the checkboxes below for <strong>Intern / Full-time</strong> visibility.
       </p>
       {error ? <p className="form-error">{error}</p> : null}
       <button type="button" className="btn" onClick={() => setForm(emptyForm())}>
@@ -149,7 +149,7 @@ export default function Holidays() {
             value={form.date}
             onChange={(e) => setForm({ ...form, date: e.target.value })}
           />
-          <label>Type (mobile par kahan dikhega)</label>
+          <label>Type (where it appears on mobile)</label>
           <select
             value={typeSelectValue(form)}
             onChange={(e) => setForm(applyTypeSelect(form, e.target.value))}

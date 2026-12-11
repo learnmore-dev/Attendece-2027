@@ -36,7 +36,7 @@ export default function AdminPanelScreen() {
       const next = await buildUri();
       if (next) setUri(next);
     } catch (e) {
-      setLoadError(e.message || 'Dashboard start nahi ho paya');
+      setLoadError(e.message || 'Could not open dashboard');
     }
   }, [buildUri]);
 
@@ -67,9 +67,9 @@ export default function AdminPanelScreen() {
         </View>
         <View style={styles.center}>
           <Text style={styles.err}>{loadError}</Text>
-          <Text style={styles.hint}>Same WiFi par PC par admin-web (port 5173) aur Django (8000) chal rahe hon.</Text>
+          <Text style={styles.hint}>On the same Wi‑Fi, run admin-web (5173) and Django (8000) on your PC.</Text>
           <Pressable style={styles.retryBtn} onPress={loadPanel}>
-            <Text style={styles.retryText}>Dobara try karein</Text>
+            <Text style={styles.retryText}>Try again</Text>
           </Pressable>
         </View>
       </View>
@@ -108,8 +108,8 @@ export default function AdminPanelScreen() {
         mixedContentMode="always"
         originWhitelist={['http://*', 'https://*']}
         onShouldStartLoadWithRequest={stayInApp}
-        onError={() => setLoadError('Dashboard load nahi ho paya. Dobara try karein.')}
-        onHttpError={() => setLoadError('Server respond nahi kar raha. PC par npm run dev check karein.')}
+        onError={() => setLoadError('Dashboard failed to load. Try again.')}
+        onHttpError={() => setLoadError('Server not responding. On your PC run: npm run dev (admin-web).')}
         renderLoading={() => (
           <View style={styles.webLoading}>
             <ActivityIndicator size="large" color={colors.primary} />

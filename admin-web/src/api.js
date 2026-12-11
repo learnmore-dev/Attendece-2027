@@ -14,7 +14,7 @@ api.interceptors.request.use((config) => {
 
 function errMessage(err) {
   if (!err?.response) {
-    return `Backend tak nahi pahunch paaye (${baseURL}). Django runserver 0.0.0.0:8000 chalao.`;
+    return `Cannot reach backend (${baseURL}). Start Django: runserver 0.0.0.0:8000`;
   }
   const body = err?.response?.data;
   if (body?.details && typeof body.details === 'object') {
@@ -58,7 +58,7 @@ api.interceptors.response.use(
     if (status === 404 && err?.config?.responseType === 'blob') {
       return Promise.reject(
         new Error(
-          'Export failed (404). Django restart karo (backend fix ke baad), login check karo, Month + Year chuno, phir retry.'
+          'Export URL not found. Restart the backend, confirm you are logged in as admin, select month and year, then try again.'
         )
       );
     }
@@ -77,7 +77,7 @@ export async function login(loginId, password) {
   const payload = unwrap(res);
   const user = payload.user;
   if (!user?.is_staff && !user?.profile) {
-    throw new Error('Employee profile not found. Admin se contact karein.');
+    throw new Error('Employee profile not found. Contact your administrator.');
   }
   localStorage.setItem('sa_admin_token', payload.access);
   localStorage.setItem('sa_admin_refresh', payload.refresh);
@@ -136,6 +136,14 @@ export async function deleteEmployee(id, permanent = false) {
   );
 }
 
+export async function setEmployeeActive(id, isActive) {
+  return unwrap(await api.patch(`/api/admin/employees/${id}/`, { is_active: !!isActive }));
+}
+
+export async function reactivateEmployee(id) {
+  return unwrap(await api.post(`/api/admin/employees/${id}/reactivate/`));
+}
+
 export async function getAttendance(params) {
   return unwrapList(await api.get('/api/admin/attendance/', { params }));
 }
@@ -167,7 +175,7 @@ export async function leaveAction(id, action, admin_comment = '') {
   return body?.message || body?.data;
 }
 
-/** Admin: leave record karna (approve optional). */
+/** Admin: create leave record (optional auto-approve). */
 export async function createAdminLeave(data) {
   return unwrap(await api.post('/api/admin/leaves/', data));
 }

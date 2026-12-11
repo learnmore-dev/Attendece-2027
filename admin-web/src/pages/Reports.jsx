@@ -38,8 +38,8 @@ export default function Reports() {
     <div className="page">
       <h1 className="page-title">Reports</h1>
       <p className="muted">
-        Pichle mahine (jaise October / November) ka Excel: neeche <strong>Month</strong> aur <strong>Year</strong>
-        chuno, phir <strong>Download Monthly Excel</strong> dabao. Do sheets — detail + summary.
+        Pick <strong>Month</strong> and <strong>Year</strong> below, then click{' '}
+        <strong>Download Monthly Excel</strong>. The file includes a summary sheet plus one daily-detail sheet per employee.
       </p>
 
       <div className="card" style={{ maxWidth: 560, marginBottom: 20 }}>

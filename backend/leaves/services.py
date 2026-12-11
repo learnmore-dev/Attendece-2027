@@ -1,28 +1,5 @@
 """
-Leave Management Service — Simple & Clean Logic
-================================================
-
-CL (Casual Leave):
-  - Year pool = 12 (January se screen par 12/12)
-  - Ek mahine mein max 1 din (apply/approve par check)
-  - Liya toh allocated se minus
-
-Week Off:
-  - Year pool = 52 (January se screen par 52/52)
-  - Ek mahine mein max 4 din (apply/approve par check)
-  - Liya toh allocated se minus
-
-Mandatory Holiday:
-  - Admin banata hai list (e.g., 5 holidays/year)
-  - Employee koi bhi le sakta hai us list se
-  - Liya toh minus, reject hua toh wapas
-
-Optional Holiday:
-  - Admin banata hai list
-  - Employee max 5/year le sakta hai
-  - Liya toh minus, reject hua toh wapas
-
-Reject/Cancel → balance wapas restore hota hai
+Leave management service — balances, apply/approve rules, and admin adjust.
 """
 from decimal import Decimal
 
@@ -45,7 +22,7 @@ CL_MAX_PER_MONTH = Decimal('1.0')        # max CL in one calendar month
 
 
 def _annual_entitlement(leave_type_code, year):
-    """Fixed yearly pool per type (52 / 12 / 5 / 5 — total kabhi isse upar nahi)."""
+    """Fixed yearly pool per type (52 / 12 / 5 / 5 — cannot exceed cap)."""
     code = (leave_type_code or '').upper()
     if code == 'CL':
         return CL_PER_MONTH * Decimal('12')
@@ -232,7 +209,7 @@ def admin_set_leave_balance(
 ):
     """
     Admin manual balance change. Locks pool so auto credit does not undo allocation.
-    Prefer `available`: set kitna bacha dikhe (simple UI).
+    Prefer `available`: set remaining balance shown in UI.
     """
     code = (leave_type_code or '').strip().upper()
     allowed = {'CL', 'WEEK_OFF', 'MANDATORY_HOLIDAY', 'OPTIONAL_HOLIDAY'}
@@ -257,8 +234,8 @@ def admin_set_leave_balance(
         max_available = entitlement - pending
         if available > max_available:
             return None, (
-                f'Total {int(entitlement)}/saal fix hai. '
-                f'Is employee ke liye max {int(max_available)} bacha set ho sakta hai'
+                f'Yearly total is fixed at {int(entitlement)}. '
+                f'Maximum available you can set for this employee is {int(max_available)}'
                 f'{f" ({int(pending)} pending)" if pending else ""}.'
             )
         balance.allocated = entitlement
@@ -374,6 +351,7 @@ def get_leave_summary(employee, year=None, month=None):
 
     mand_bal = _get_bal('MANDATORY_HOLIDAY')
     opt_bal = _get_bal('OPTIONAL_HOLIDAY')
+    lop_bal = _get_bal('LOP')
 
     cl_pending = _pending_days_year(employee, 'CL', year)
     wo_pending = _pending_days_year(employee, 'WEEK_OFF', year)
@@ -415,6 +393,19 @@ def get_leave_summary(employee, year=None, month=None):
     opt_avail, opt_display = _display_remaining(
         opt_ent, float(opt_bal.consumed) if opt_bal else 0, opt_pending
     )
+
+    lop_pending = float(_pending_days_year(employee, 'LOP', year))
+    lop_taken = float(lop_bal.consumed) if lop_bal else 0.0
+    if lop_taken == 0:
+        # Fallback: approved applications (e.g. if balance row missing)
+        from django.db.models import Sum
+        agg = LeaveApplication.objects.filter(
+            employee=employee,
+            leave_type__code='LOP',
+            status=LeaveApplication.STATUS_APPROVED,
+            start_date__year=year,
+        ).aggregate(s=Sum('days'))['s']
+        lop_taken = float(agg or 0)
 
     from django.conf import settings
 
@@ -499,6 +490,21 @@ def get_leave_summary(employee, year=None, month=None):
             'subtitle': 'Pick from company list',
             'note': f'{int(OPTIONAL_HOLIDAY_ANNUAL)}/year • pick from list',
         },
+        'loss_of_pay': {
+            'entitlement': None,
+            'allocated': 0,
+            'consumed': lop_taken,
+            'balance': None,
+            'available': None,
+            'pending': lop_pending,
+            'display': str(int(lop_taken)) if lop_taken == int(lop_taken) else str(lop_taken),
+            'subtitle': (
+                f'{int(lop_pending)} pending · unlimited'
+                if lop_pending
+                else 'Days taken (no limit)'
+            ),
+            'note': 'Loss of Pay — no balance pool; shows days taken only',
+        },
     }
 
 
@@ -521,6 +527,11 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
     except LeaveType.DoesNotExist:
         return None, 'Invalid leave type.'
 
+    if not admin_override:
+        from .eligibility import employee_can_apply_leave_type
+        if not employee_can_apply_leave_type(employee, lt):
+            return None, 'This leave type is not available for you.'
+
     code = lt.code
     days = Decimal(str((end_date - start_date).days + 1))
 
@@ -530,19 +541,19 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
     # ── CL validations ────────────────────────────────────────────────────────
     if code == 'CL':
         if days > Decimal('1'):
-            return None, 'Casual leave: ek baar mein sirf 1 din le sakte hain.'
+            return None, 'Casual leave: only one day per application.'
         if start_date != end_date:
             return None, 'Casual leave: single day only.'
 
         # Max 1 CL per month
         month_used = _used_in_month(employee, 'CL', year, month)
         if month_used >= CL_MAX_PER_MONTH:
-            return None, f'Is mahine ki CL already use ho chuki hai ({int(CL_MAX_PER_MONTH)} per month).'
+            return None, f'Casual leave already used this month (max {int(CL_MAX_PER_MONTH)} per month).'
 
         # Check balance
         bal = get_or_create_balance(employee, 'CL', year)
         if bal.balance <= 0:
-            return None, 'CL balance zero hai. Pehle balance credit hone ka wait karo.'
+            return None, 'Casual leave balance is zero. Wait for balance to be credited.'
 
     # ── Week Off validations ───────────────────────────────────────────────────
     elif code == 'WEEK_OFF':
@@ -550,27 +561,30 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
         month_used = _used_in_month(employee, 'WEEK_OFF', year, month)
         if month_used + days > WEEK_OFF_MAX_PER_MONTH:
             remaining = max(WEEK_OFF_MAX_PER_MONTH - month_used, Decimal('0'))
-            return None, f'Is mahine mein sirf {int(WEEK_OFF_MAX_PER_MONTH)} week off le sakte ho. {int(remaining)} bacha hai.'
+            return None, (
+                f'Only {int(WEEK_OFF_MAX_PER_MONTH)} week offs per month. '
+                f'{int(remaining)} remaining this month.'
+            )
 
         # Annual cap check
         year_used = _used_in_year(employee, 'WEEK_OFF', year)
         if year_used + days > WEEK_OFF_ANNUAL_CAP:
-            return None, f'Annual week off limit ({int(WEEK_OFF_ANNUAL_CAP)}/year) exceed ho jayegi.'
+            return None, f'Annual week off limit ({int(WEEK_OFF_ANNUAL_CAP)}/year) would be exceeded.'
 
         # Balance check
         bal = get_or_create_balance(employee, 'WEEK_OFF', year)
         if bal.balance < days:
-            return None, f'Week off balance kam hai. Available: {float(bal.balance)}, chahiye: {float(days)}.'
+            return None, f'Insufficient week off balance. Available: {float(bal.balance)}, required: {float(days)}.'
 
     # ── Mandatory Holiday ──────────────────────────────────────────────────────
     elif code == 'MANDATORY_HOLIDAY':
         if not holiday_id:
-            return None, 'Mandatory holiday ke liye holiday_id zaroori hai.'
+            return None, 'holiday_id is required for mandatory holiday.'
         from holidays.models import Holiday
         try:
             holiday = Holiday.objects.get(pk=holiday_id, category=Holiday.CATEGORY_MANDATORY, is_active=True)
         except Holiday.DoesNotExist:
-            return None, 'Holiday list mein yeh date nahi hai.'
+            return None, 'This date is not on the holiday list.'
 
         # Check already applied for this holiday
         if LeaveApplication.objects.filter(
@@ -578,7 +592,7 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
             holiday=holiday,
             status__in=[LeaveApplication.STATUS_PENDING, LeaveApplication.STATUS_APPROVED],
         ).exists():
-            return None, 'Is holiday ke liye pehle se application hai.'
+            return None, 'An application already exists for this holiday.'
 
         start_date = end_date = holiday.date
         year = holiday.date.year
@@ -590,17 +604,17 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
         slots = _holiday_slots_used(employee, 'MANDATORY_HOLIDAY', year)
         bal = get_or_create_balance(employee, 'MANDATORY_HOLIDAY', year)
         if slots >= bal.allocated:
-            return None, 'Mandatory holiday list se saari slots use ho chuki hain (pending + approved).'
+            return None, 'All mandatory holiday slots are used (pending + approved).'
 
     # ── Optional Holiday ───────────────────────────────────────────────────────
     elif code == 'OPTIONAL_HOLIDAY':
         if not holiday_id:
-            return None, 'Optional holiday ke liye holiday_id zaroori hai.'
+            return None, 'holiday_id is required for optional holiday.'
         from holidays.models import Holiday
         try:
             holiday = Holiday.objects.get(pk=holiday_id, category=Holiday.CATEGORY_OPTIONAL, is_active=True)
         except Holiday.DoesNotExist:
-            return None, 'Holiday list mein yeh date nahi hai.'
+            return None, 'This date is not on the holiday list.'
 
         # Already applied?
         if LeaveApplication.objects.filter(
@@ -608,7 +622,7 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
             holiday=holiday,
             status__in=[LeaveApplication.STATUS_PENDING, LeaveApplication.STATUS_APPROVED],
         ).exists():
-            return None, 'Is holiday ke liye pehle se application hai.'
+            return None, 'An application already exists for this holiday.'
 
         start_date = end_date = holiday.date
         year = holiday.date.year
@@ -621,8 +635,8 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
         bal = get_or_create_balance(employee, 'OPTIONAL_HOLIDAY', year)
         if slots >= bal.allocated:
             return None, (
-                f'Optional holiday {int(bal.allocated)}/year limit reach '
-                '(pending + approved).'
+                f'Optional holiday limit reached ({int(bal.allocated)}/year, '
+                'pending + approved).'
             )
 
     # ── LOP ───────────────────────────────────────────────────────────────────
@@ -637,7 +651,7 @@ def apply_leave(employee, leave_type_id, start_date, end_date, reason,
         end_date__gte=start_date,
     ).exists()
     if overlap:
-        return None, 'Is date range mein pehle se leave/week-off pending ya approved hai.'
+        return None, 'Leave or week off already pending or approved for this date range.'
 
     # ── Create application ────────────────────────────────────────────────────
     holiday_obj = None

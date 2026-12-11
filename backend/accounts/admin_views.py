@@ -102,12 +102,15 @@ class EmployeeDetailView(APIView):
             profile.user.delete()  # cascades to profile
             return success_response(message=f'Employee {name} deleted permanently')
         else:
-            # Soft delete
-            profile.is_active = False
-            profile.user.is_active = False
-            profile.save()
-            profile.user.save()
-            return success_response(message='Employee deactivated successfully')
+            with transaction.atomic():
+                profile.is_active = False
+                profile.user.is_active = False
+                profile.user.save(update_fields=['is_active'])
+                profile.save(update_fields=['is_active'])
+            return success_response(
+                data=EmployeeProfileSerializer(profile, context={'request': request}).data,
+                message='Employee deactivated successfully',
+            )
 
 
 class EmployeeReactivateView(APIView):

@@ -153,9 +153,9 @@ export default function Dashboard() {
   if (error) {
     return (
       <div className="card" style={{ maxWidth: 480, margin: '24px auto' }}>
-        <h3>Dashboard load nahi hua</h3>
+        <h3>Dashboard could not load</h3>
         <p className="form-error">{error}</p>
-        <p className="muted">Session expire ho sakta hai — dubara login karein.</p>
+        <p className="muted">Your session may have expired — sign in again.</p>
         <button type="button" className="btn" onClick={goLogin}>
           Login page
         </button>

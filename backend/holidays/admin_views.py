@@ -33,7 +33,7 @@ class AdminHolidayListCreateView(APIView):
 
             if isinstance(exc, IntegrityError):
                 return error_response(
-                    message='Is date par holiday pehle se hai. Doosri date choose karein.',
+                    message='A holiday already exists on this date. Choose another date.',
                 )
             raise
         from holidays.services import apply_mandatory_holiday_to_all

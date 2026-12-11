@@ -108,8 +108,15 @@ export default function LeavesScreen() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
+  useEffect(() => {
+    if (!msg) return undefined;
+    const id = setTimeout(() => setMsg(''), 4500);
+    return () => clearTimeout(id);
+  }, [msg]);
+
   const [leaveTypeId, setLeaveTypeId] = useState('');
   const [leaveDate, setLeaveDate] = useState('');
+  const [leaveEndDate, setLeaveEndDate] = useState('');
   const [reason, setReason] = useState('');
   const [mandatoryHolidayId, setMandatoryHolidayId] = useState('');
   const [optionalHolidayId, setOptionalHolidayId] = useState('');
@@ -206,11 +213,13 @@ export default function LeavesScreen() {
   }, [code, leaveDate, leaves, summary]);
 
   const balanceCards = useMemo(() => {
-    if (!summary || !types.length) return [];
-    return types.map((t) => {
+    if (!summary) return [];
+    const yr = summary.year ?? new Date().getFullYear();
+    const lopBlock = summary.loss_of_pay;
+
+    const cardForType = (t) => {
       let value = '0';
       let subtitle = 'Left to use';
-      const yr = summary.year ?? new Date().getFullYear();
       if (t.code === 'OPTIONAL_HOLIDAY') {
         value =
           summary.optional_holiday?.display
@@ -225,9 +234,26 @@ export default function LeavesScreen() {
       } else if (t.code === 'CL') {
         value = summary.casual_leave?.display ?? '12/12';
         subtitle = summary.casual_leave?.subtitle ?? `Year ${yr}`;
+      } else if (t.code === 'LOP' && lopBlock) {
+        value = lopBlock.display ?? String(lopBlock.consumed ?? 0);
+        subtitle = lopBlock.subtitle ?? 'Days taken (unpaid)';
       }
       return { key: t.code, title: t.name, value, subtitle };
-    });
+    };
+
+    const cards = types.length ? types.map(cardForType) : [];
+    const hasLopCard = cards.some((c) => c.key === 'LOP');
+    const taken = Number(lopBlock?.consumed ?? 0);
+    const pending = Number(lopBlock?.pending ?? 0);
+    if (lopBlock && !hasLopCard && (taken > 0 || pending > 0)) {
+      cards.push({
+        key: 'LOP',
+        title: 'Loss of Pay',
+        value: lopBlock.display ?? String(taken),
+        subtitle: lopBlock.subtitle ?? 'Days taken (unpaid)',
+      });
+    }
+    return cards;
   }, [types, summary]);
 
   const load = useCallback(async () => {
@@ -334,6 +360,21 @@ export default function LeavesScreen() {
           end_date: leaveDate,
           reason: reason.trim() || selectedType.name,
         };
+      } else if (code === 'LOP') {
+        if (!leaveDate) throw new Error('Please choose a start date.');
+        const end = leaveEndDate || leaveDate;
+        if (fromYmd(end) < fromYmd(leaveDate)) {
+          throw new Error('End date cannot be before start date.');
+        }
+        if (!reason.trim() || reason.trim().length < 5) {
+          throw new Error('Reason must be at least 5 characters.');
+        }
+        payload = {
+          leave_type_id: selectedType.id,
+          start_date: leaveDate,
+          end_date: end,
+          reason: reason.trim(),
+        };
       } else {
         if (!leaveDate) throw new Error('Please choose a date.');
         if (!reason.trim() || reason.trim().length < 5) {
@@ -350,6 +391,7 @@ export default function LeavesScreen() {
       setMsg('Application submitted. It will appear under Pending until approved.');
       setReason('');
       setLeaveDate('');
+      setLeaveEndDate('');
       setMandatoryHolidayId('');
       setOptionalHolidayId('');
       await load();
@@ -394,19 +436,37 @@ export default function LeavesScreen() {
       </View>
 
       <View style={styles.tabs}>
-        <Pressable style={[styles.tabBtn, tab === 'apply' && styles.tabBtnOn]} onPress={() => setTab('apply')}>
+        <Pressable
+          style={[styles.tabBtn, tab === 'apply' && styles.tabBtnOn]}
+          onPress={() => {
+            setTab('apply');
+            setMsg('');
+          }}
+        >
           <Text style={[styles.tabLabel, tab === 'apply' && styles.tabLabelOn]}>Apply Leave</Text>
         </Pressable>
         <Pressable
           style={[styles.tabBtn, tab === 'requests' && styles.tabBtnOn]}
-          onPress={() => setTab('requests')}
+          onPress={() => {
+            setTab('requests');
+            setMsg('');
+            setErr('');
+          }}
         >
           <Text style={[styles.tabLabel, tab === 'requests' && styles.tabLabelOn]}>My Requests</Text>
         </Pressable>
       </View>
 
-      {err ? <Text style={styles.bannerErr}>{err}</Text> : null}
-      {msg ? <Text style={styles.bannerOk}>{msg}</Text> : null}
+      {err ? (
+        <Pressable onPress={() => setErr('')}>
+          <Text style={styles.bannerErr}>{err}</Text>
+        </Pressable>
+      ) : null}
+      {msg ? (
+        <Pressable onPress={() => setMsg('')}>
+          <Text style={styles.bannerOk}>{msg}</Text>
+        </Pressable>
+      ) : null}
 
       <ScrollView
         style={styles.scroll}
@@ -427,6 +487,7 @@ export default function LeavesScreen() {
                 setMandatoryHolidayId('');
                 setOptionalHolidayId('');
                 setLeaveDate('');
+                setLeaveEndDate('');
                 setReason('');
                 setErr('');
                 setMsg('');
@@ -500,6 +561,37 @@ export default function LeavesScreen() {
                   value={leaveDate}
                   onChange={setLeaveDate}
                   minimumDate={new Date(2000, 0, 1)}
+                />
+              </>
+            ) : null}
+
+            {code === 'LOP' ? (
+              <>
+                <Text style={styles.mutedHint}>
+                  Loss of Pay has no balance limit. Apply for one day or a date range.
+                </Text>
+                <DatePickerField
+                  label="From"
+                  value={leaveDate}
+                  onChange={(d) => {
+                    setLeaveDate(d);
+                    if (leaveEndDate && fromYmd(leaveEndDate) < fromYmd(d)) setLeaveEndDate('');
+                  }}
+                  minimumDate={new Date()}
+                />
+                <DatePickerField
+                  label="To (same day if single day)"
+                  value={leaveEndDate}
+                  onChange={setLeaveEndDate}
+                  minimumDate={leaveDate ? fromYmd(leaveDate) : new Date()}
+                />
+                <Text style={styles.label}>Reason for Leave</Text>
+                <TextInput
+                  style={styles.textArea}
+                  multiline
+                  placeholder="Min 5 characters"
+                  value={reason}
+                  onChangeText={setReason}
                 />
               </>
             ) : null}

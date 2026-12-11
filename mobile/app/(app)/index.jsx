@@ -529,8 +529,8 @@ export default function HomeScreen() {
         title={confirm?.type === 'in' ? "Confirm check-in" : "Confirm check-out"}
         message={
           confirm?.type === 'in'
-            ? 'Server time + exact GPS address record hoga. Location permission allow karein — map par area/doorstep dikhega.'
-            : `Logout time + checkout location save hogi. Hours se Present/Half/Leave (${policy.full}h / ${policy.half}h). GPS allow karein.`
+            ? 'Records server time and GPS address. Allow location — your area appears on the map.'
+            : `Saves checkout time and location. Hours determine Present/Half/Leave (${policy.full}h / ${policy.half}h). Allow GPS.`
         }
         onCancel={() => setConfirm(null)}
         onConfirm={confirm?.type === 'in' ? runCheckIn : runCheckOut}

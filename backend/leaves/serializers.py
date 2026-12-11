@@ -11,7 +11,10 @@ class LeaveTypeSerializer(serializers.ModelSerializer):
 class AdminLeaveTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = LeaveType
-        fields = ['id', 'name', 'code', 'is_paid', 'is_active', 'employee_can_apply', 'description']
+        fields = [
+            'id', 'name', 'code', 'is_paid', 'is_active', 'employee_can_apply',
+            'applicable_to_intern', 'applicable_to_full_time', 'description',
+        ]
         read_only_fields = ['id']
 
     def validate_code(self, value):
@@ -94,12 +97,12 @@ class LeaveApplySerializer(serializers.Serializer):
         # CL must be 1 day
         if code == 'CL' and data['start_date'] != data['end_date']:
             raise serializers.ValidationError(
-                {'end_date': 'Casual leave: sirf ek din le sakte hain.'}
+                {'end_date': 'Casual leave allows a single day only.'}
             )
 
         reason = (data.get('reason') or '').strip()
         if len(reason) < 3:
-            raise serializers.ValidationError({'reason': 'Reason kam se kam 3 characters.'})
+            raise serializers.ValidationError({'reason': 'Reason must be at least 3 characters.'})
         data['reason'] = reason
         return data
 

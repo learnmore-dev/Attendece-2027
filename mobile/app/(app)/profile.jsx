@@ -79,7 +79,7 @@ export default function ProfileScreen() {
   const name = p?.full_name || user?.full_name || 'Employee';
 
   const onLogout = () => {
-    Alert.alert('Sign out', 'Logout karne ke baad dubara login ya fingerprint se aa sakte ho.', [
+    Alert.alert('Sign out', 'After sign-out you can sign in again with your password or biometrics.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Logout', style: 'destructive', onPress: () => logout() },
     ]);
