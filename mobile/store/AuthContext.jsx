@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { login as apiLogin, logout as apiLogout } from '../services/auth';
-import { getAccessToken, getStoredUser, clearSession } from '../services/storage';
+import {
+  login as apiLogin,
+  logout as apiLogout,
+  restoreSession,
+  loginWithBiometric,
+  unlockAppWithBiometricIfNeeded,
+} from '../services/auth';
+import { clearSession } from '../services/storage';
+import { setOnSessionExpired } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -9,13 +16,19 @@ export function AuthProvider({ children }) {
   const [bootstrapping, setBootstrapping] = useState(true);
 
   useEffect(() => {
+    setOnSessionExpired(() => setUser(null));
+    return () => setOnSessionExpired(null);
+  }, []);
+
+  useEffect(() => {
     (async () => {
       try {
-        const token = await getAccessToken();
-        const stored = await getStoredUser();
-        if (token && stored) {
-          setUser(stored);
+        const unlocked = await unlockAppWithBiometricIfNeeded();
+        if (!unlocked) {
+          return;
         }
+        const u = await restoreSession();
+        if (u) setUser(u);
       } finally {
         setBootstrapping(false);
       }
@@ -24,18 +37,22 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (loginId, password) => {
     const u = await apiLogin(loginId, password);
-    if (u.is_staff && !u.profile) {
-      await clearSession();
-      const err = new Error('This account is for the admin web dashboard. Use an employee login.');
-      throw err;
-    }
+    setUser(u);
+    return u;
+  }, []);
+
+  const biometricLogin = useCallback(async () => {
+    const u = await loginWithBiometric();
     setUser(u);
     return u;
   }, []);
 
   const logout = useCallback(async () => {
-    await apiLogout();
-    setUser(null);
+    try {
+      await apiLogout();
+    } finally {
+      setUser(null);
+    }
   }, []);
 
   const value = useMemo(
@@ -43,12 +60,14 @@ export function AuthProvider({ children }) {
       user,
       profile: user?.profile ?? null,
       isAuthenticated: !!user,
+      isAdmin: !!user?.is_staff,
       bootstrapping,
       login,
+      biometricLogin,
       logout,
       setUser,
     }),
-    [user, bootstrapping, login, logout]
+    [user, bootstrapping, login, biometricLogin, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

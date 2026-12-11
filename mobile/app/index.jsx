@@ -4,7 +4,7 @@ import { useAuth } from '../store/AuthContext';
 import { colors } from '../constants/theme';
 
 export default function Index() {
-  const { isAuthenticated, bootstrapping } = useAuth();
+  const { isAuthenticated, bootstrapping, user } = useAuth();
 
   if (bootstrapping) {
     return (
@@ -15,7 +15,7 @@ export default function Index() {
   }
 
   if (isAuthenticated) {
-    return <Redirect href="/(app)" />;
+    return <Redirect href={user?.is_staff ? '/(app)/admin' : '/(app)'} />;
   }
   return <Redirect href="/(auth)/login" />;
 }

@@ -1,8 +1,10 @@
 export const colors = {
-  background: '#F5F7FB',
+  background: '#F4F6FA',
   card: '#FFFFFF',
-  primary: '#1565C0',
-  primaryDark: '#0D47A1',
+  primary: '#CC0000',
+  primaryDark: '#A30000',
+  primarySoft: '#FFF0F0',
+  brandBlue: '#1565C0',
   text: '#1A1F36',
   textMuted: '#6B7280',
   border: '#E5E7EB',

@@ -9,13 +9,18 @@ class HolidaySerializer(serializers.ModelSerializer):
         model = Holiday
         fields = [
             'id', 'name', 'date', 'category', 'category_display',
-            'description', 'optional_entitlement', 'is_active',
+            'description', 'is_active', 'created_at',
         ]
+        read_only_fields = ['id', 'created_at']
+
+    def validate_date(self, value):
+        return value
 
 
 class OptionalHolidaySelectionSerializer(serializers.ModelSerializer):
-    holiday = HolidaySerializer(read_only=True)
+    holiday_name = serializers.CharField(source='holiday.name', read_only=True)
+    holiday_date = serializers.DateField(source='holiday.date', read_only=True)
 
     class Meta:
         model = OptionalHolidaySelection
-        fields = ['id', 'holiday', 'selected_at']
+        fields = ['id', 'holiday', 'holiday_name', 'holiday_date', 'selected_at']

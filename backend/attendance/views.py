@@ -5,8 +5,15 @@ from rest_framework import status
 
 from accounts.models import EmployeeProfile
 from .models import Attendance
-from .serializers import AttendanceSerializer, CheckInSerializer, CheckOutSerializer
+from .serializers import (
+    AttendanceSerializer,
+    AttendanceSettingsSerializer,
+    CheckInSerializer,
+    CheckOutSerializer,
+)
+from .models import AttendanceSettings
 from .services import process_check_in, process_check_out
+from .status_messages import explain_attendance_status, format_duration_label
 from utils.response import success_response, error_response
 
 
@@ -27,10 +34,21 @@ class CheckInView(APIView):
                                   status_code=status.HTTP_404_NOT_FOUND)
 
         serializer = CheckInSerializer(data=request.data)
-        serializer.is_valid()
-        notes = serializer.validated_data.get('notes', '') if serializer.is_valid() else ''
-
-        record, error = process_check_in(employee, notes=notes)
+        if not serializer.is_valid():
+            return error_response(
+                message='Invalid check-in data',
+                error_code='VALIDATION_ERROR',
+                details=serializer.errors,
+            )
+        data = serializer.validated_data
+        record, error = process_check_in(
+            employee,
+            notes=data.get('notes', ''),
+            latitude=data.get('latitude'),
+            longitude=data.get('longitude'),
+            accuracy_m=data.get('accuracy_m'),
+            location_address=data.get('location_address', ''),
+        )
         if error:
             return error_response(message=error, error_code='CHECK_IN_ERROR')
 
@@ -51,17 +69,33 @@ class CheckOutView(APIView):
                                   status_code=status.HTTP_404_NOT_FOUND)
 
         serializer = CheckOutSerializer(data=request.data)
-        serializer.is_valid()
-        notes = serializer.validated_data.get('notes', '') if serializer.is_valid() else ''
+        if not serializer.is_valid():
+            return error_response(
+                message='Invalid check-out data',
+                error_code='VALIDATION_ERROR',
+                details=serializer.errors,
+            )
+        data = serializer.validated_data
 
-        record, error = process_check_out(employee, notes=notes)
+        record, error = process_check_out(
+            employee,
+            notes=data.get('notes', ''),
+            latitude=data.get('latitude'),
+            longitude=data.get('longitude'),
+            accuracy_m=data.get('accuracy_m'),
+            location_address=data.get('location_address', ''),
+        )
         if error:
             return error_response(message=error, error_code='CHECK_OUT_ERROR')
 
-        return success_response(
-            data=AttendanceSerializer(record).data,
-            message='Checked out successfully'
-        )
+        msg = explain_attendance_status(record)
+        if msg:
+            dur = format_duration_label(record.working_hours)
+            msg = f'Checked out · {dur}. {msg}'
+        else:
+            msg = 'Checked out successfully'
+
+        return success_response(data=AttendanceSerializer(record).data, message=msg)
 
 
 class TodayAttendanceView(APIView):
@@ -136,3 +170,12 @@ class MonthlySummaryView(APIView):
             ),
         }
         return success_response(data=summary)
+
+
+class AttendanceSettingsView(APIView):
+    """Thresholds shown in mobile app (5h / 9h rules)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        settings = AttendanceSettings.get_settings()
+        return success_response(data=AttendanceSettingsSerializer(settings).data)

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, statusColors } from '../constants/theme';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -45,10 +45,10 @@ export default function MonthCalendar({ month, year, records = [], onSelectDay }
           const status = cell.record?.status;
           const dotColor = status ? statusColors[status] || colors.absent : colors.border;
           return (
-            <View
+            <Pressable
               key={cell.key}
               style={[styles.cell, cell.record && styles.cellActive]}
-              onTouchEnd={() => onSelectDay?.(cell.record, cell.day)}
+              onPress={() => onSelectDay?.(cell.key, cell.record || null)}
             >
               <Text style={styles.dayNum}>{cell.day}</Text>
               {status ? (
@@ -56,7 +56,7 @@ export default function MonthCalendar({ month, year, records = [], onSelectDay }
               ) : (
                 <View style={styles.dotPlaceholder} />
               )}
-            </View>
+            </Pressable>
           );
         })}
       </View>

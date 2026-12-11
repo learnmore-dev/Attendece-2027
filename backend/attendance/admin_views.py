@@ -13,6 +13,7 @@ from .serializers import (
 from .services import admin_correct_attendance
 from utils.response import success_response, created_response, error_response
 from utils.pagination import StandardPagination
+from utils.file_download import BypassDrfFormatParamMixin
 
 
 class AdminAttendanceListView(APIView):
@@ -181,10 +182,24 @@ class AdminDashboardView(APIView):
 
     def get(self, request):
         from accounts.models import EmployeeProfile
+        from leaves.models import LeaveApplication
         today = timezone.localdate()
+        view_year = int(request.query_params.get('year', today.year))
+        view_month = int(request.query_params.get('month', today.month))
 
         total_employees = EmployeeProfile.objects.filter(is_active=True).count()
-        today_records = Attendance.objects.filter(date=today)
+        today_records = Attendance.objects.filter(date=today).select_related('employee__user')
+
+        on_leave_ids = set(
+            today_records.filter(status=Attendance.STATUS_LEAVE).values_list('employee_id', flat=True)
+        )
+        approved_today = LeaveApplication.objects.filter(
+            status=LeaveApplication.STATUS_APPROVED,
+            start_date__lte=today,
+            end_date__gte=today,
+        ).select_related('employee__user', 'leave_type')
+        for app in approved_today.exclude(leave_type__code='WEEK_OFF'):
+            on_leave_ids.add(app.employee_id)
 
         data = {
             'total_employees': total_employees,
@@ -192,19 +207,22 @@ class AdminDashboardView(APIView):
             'half_day_today': today_records.filter(status=Attendance.STATUS_HALF_DAY).count(),
             'absent_today': today_records.filter(status=Attendance.STATUS_ABSENT).count(),
             'pending_checkouts': today_records.filter(status=Attendance.STATUS_PENDING).count(),
-            'on_leave_today': today_records.filter(status=Attendance.STATUS_LEAVE).count(),
+            'on_leave_today': len(on_leave_ids),
             'week_off_today': today_records.filter(status=Attendance.STATUS_WEEK_OFF).count(),
             'today': str(today),
+            'view_year': view_year,
+            'view_month': view_month,
+            'pending_leave_count': LeaveApplication.objects.filter(
+                status=LeaveApplication.STATUS_PENDING
+            ).count(),
         }
 
         # Monthly attendance percentage
         from django.db.models import Count
         import calendar
-        days_in_month = calendar.monthrange(today.year, today.month)[1]
-        month_records = Attendance.objects.filter(
-            date__month=today.month, date__year=today.year,
-            status=Attendance.STATUS_PRESENT
-        ).count()
+        days_in_month = calendar.monthrange(view_year, view_month)[1]
+        month_qs = Attendance.objects.filter(date__month=view_month, date__year=view_year)
+        month_records = month_qs.filter(status=Attendance.STATUS_PRESENT).count()
         expected = total_employees * days_in_month
         data['monthly_attendance_pct'] = round(
             (month_records / expected * 100) if expected > 0 else 0, 1
@@ -248,7 +266,210 @@ class AdminDashboardView(APIView):
         leave_stats = LeaveApplication.objects.values('status').annotate(c=Count('id'))
         data['leave_stats'] = {row['status']: row['c'] for row in leave_stats}
 
+        month_all = month_qs
+        data['attendance_summary'] = {
+            'present': month_all.filter(status=Attendance.STATUS_PRESENT).count(),
+            'absent': month_all.filter(status=Attendance.STATUS_ABSENT).count(),
+            'leave': month_all.filter(status=Attendance.STATUS_LEAVE).count(),
+            'week_off': month_all.filter(status=Attendance.STATUS_WEEK_OFF).count(),
+            'total_days': days_in_month,
+        }
+
+        today_qs = today_records.select_related('employee__user')
+
+        def today_row(record):
+            return {
+                'attendance_id': record.id,
+                'employee_name': record.employee.user.full_name,
+                'employee_code': record.employee.employee_id,
+                'department': record.employee.department or '',
+                'status': record.status,
+                'status_display': record.get_status_display(),
+                'check_in': record.check_in.isoformat() if record.check_in else None,
+                'check_out': record.check_out.isoformat() if record.check_out else None,
+                'check_in_latitude': float(record.check_in_latitude)
+                if record.check_in_latitude is not None
+                else None,
+                'check_in_longitude': float(record.check_in_longitude)
+                if record.check_in_longitude is not None
+                else None,
+                'check_in_accuracy_m': record.check_in_accuracy_m,
+                'check_in_address': record.check_in_address or '',
+                'check_out_address': record.check_out_address or '',
+                'check_out_latitude': float(record.check_out_latitude)
+                if record.check_out_latitude is not None
+                else None,
+                'check_out_longitude': float(record.check_out_longitude)
+                if record.check_out_longitude is not None
+                else None,
+                'working_hours': float(record.working_hours)
+                if record.working_hours is not None
+                else None,
+            }
+
+        on_leave_rows = []
+        att_map = {r.employee_id: r for r in today_qs}
+        for app in approved_today:
+            if app.employee_id in on_leave_ids:
+                rec = att_map.get(app.employee_id)
+                if rec and rec.status == Attendance.STATUS_LEAVE:
+                    on_leave_rows.append(today_row(rec))
+                else:
+                    on_leave_rows.append({
+                        'attendance_id': rec.id if rec else None,
+                        'employee_name': app.employee.user.full_name,
+                        'employee_code': app.employee.employee_id,
+                        'department': app.employee.department or '',
+                        'status': 'LEAVE',
+                        'status_display': f'Leave · {app.leave_type.name}',
+                        'check_in': rec.check_in.isoformat() if rec and rec.check_in else None,
+                        'check_out': rec.check_out.isoformat() if rec and rec.check_out else None,
+                        'check_in_latitude': float(rec.check_in_latitude)
+                        if rec and rec.check_in_latitude is not None
+                        else None,
+                        'check_in_longitude': float(rec.check_in_longitude)
+                        if rec and rec.check_in_longitude is not None
+                        else None,
+                        'check_in_accuracy_m': rec.check_in_accuracy_m if rec else None,
+                        'check_in_address': rec.check_in_address if rec else '',
+                        'check_out_address': rec.check_out_address if rec else '',
+                    })
+        seen_leave = set()
+        unique_on_leave = []
+        for row in on_leave_rows:
+            if row['employee_code'] in seen_leave:
+                continue
+            seen_leave.add(row['employee_code'])
+            unique_on_leave.append(row)
+
+        data['today_breakdown'] = {
+            'present_today': [today_row(r) for r in today_qs.filter(status=Attendance.STATUS_PRESENT)],
+            'absent_today': [today_row(r) for r in today_qs.filter(status=Attendance.STATUS_ABSENT)],
+            'half_day_today': [today_row(r) for r in today_qs.filter(status=Attendance.STATUS_HALF_DAY)],
+            'pending_checkouts': [today_row(r) for r in today_qs.filter(status=Attendance.STATUS_PENDING)],
+            'on_leave_today': unique_on_leave,
+            'week_off_today': [today_row(r) for r in today_qs.filter(status=Attendance.STATUS_WEEK_OFF)],
+        }
+
+        att_by_emp = {r.employee_id: r for r in today_qs}
+        all_emp_rows = []
+        for emp in EmployeeProfile.objects.filter(is_active=True).select_related('user'):
+            rec = att_by_emp.get(emp.id)
+            if rec:
+                all_emp_rows.append(today_row(rec))
+            else:
+                all_emp_rows.append({
+                    'attendance_id': None,
+                    'employee_name': emp.user.full_name,
+                    'employee_code': emp.employee_id,
+                    'department': emp.department or '',
+                    'status': 'NO_RECORD',
+                    'status_display': 'No mark today',
+                    'check_in': None,
+                    'check_out': None,
+                    'check_in_latitude': None,
+                    'check_in_longitude': None,
+                    'check_in_accuracy_m': None,
+                })
+        data['today_breakdown']['total_employees'] = all_emp_rows
+
+        recent_qs = (
+            Attendance.objects.filter(check_in__isnull=False)
+            .select_related('employee__user')
+            .order_by('-check_in')[:6]
+        )
+        activities = [
+            {
+                'title': (
+                    'Attendance Checked Out'
+                    if r.check_out
+                    else 'Attendance Checked In'
+                ),
+                'employee_name': r.employee.user.full_name,
+                'date': str(r.date),
+                'time': (r.check_out or r.check_in).strftime('%I:%M %p'),
+                'tag': 'Normal' if r.check_out else 'On Time',
+                'location': (
+                    r.check_in_address
+                    if not r.check_out
+                    else (r.check_out_address or r.check_in_address)
+                ),
+            }
+            for r in recent_qs
+        ]
+        for app in LeaveApplication.objects.select_related('employee__user', 'leave_type').order_by('-applied_on')[:4]:
+            activities.append({
+                'title': f'Leave {app.get_status_display()} · {app.leave_type.name}',
+                'employee_name': app.employee.user.full_name,
+                'date': str(app.start_date),
+                'time': app.applied_on.strftime('%I:%M %p'),
+                'tag': 'Pending' if app.status == LeaveApplication.STATUS_PENDING else 'Approved',
+            })
+        activities.sort(key=lambda x: x.get('time', ''), reverse=True)
+        data['recent_activities'] = activities[:10]
+
         return success_response(data=data)
+
+
+class AdminAttendanceMonthlyExportView(BypassDrfFormatParamMixin, APIView):
+    """Monthly attendance Excel — same path prefix as attendance list (avoids routing issues)."""
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        from datetime import datetime
+        from reports.services import (
+            export_daily_attendance,
+            export_department_wise,
+            export_leave_report,
+            export_monthly_attendance,
+            export_pending,
+        )
+
+        report = (request.query_params.get('report') or 'monthly').lower()
+        fmt = (request.query_params.get('format') or 'xlsx').lower()
+        if fmt not in ('xlsx', 'pdf'):
+            return error_response(message='Supported formats: xlsx, pdf')
+
+        try:
+            if report == 'monthly':
+                try:
+                    year = int(request.query_params.get('year'))
+                    month = int(request.query_params.get('month'))
+                except (TypeError, ValueError):
+                    return error_response(
+                        message='year and month are required (e.g. year=2026&month=12)'
+                    )
+                employee_id = request.query_params.get('employee', '').strip() or None
+                return export_monthly_attendance(year, month, fmt, employee_id=employee_id)
+
+            if report == 'daily':
+                date_str = request.query_params.get('date')
+                target_date = (
+                    datetime.strptime(date_str, '%Y-%m-%d').date()
+                    if date_str
+                    else timezone.localdate()
+                )
+                return export_daily_attendance(target_date, fmt)
+            if report == 'pending':
+                return export_pending(fmt)
+            if report == 'leave':
+                return export_leave_report(fmt)
+            if report == 'department':
+                date_str = request.query_params.get('date')
+                target_date = (
+                    datetime.strptime(date_str, '%Y-%m-%d').date()
+                    if date_str
+                    else timezone.localdate()
+                )
+                return export_department_wise(target_date)
+        except ValueError:
+            return error_response(message='Invalid date format. Use YYYY-MM-DD')
+        except Exception as e:
+            return error_response(message=f'Export failed: {e}')
+
+        return error_response(
+            message=f'Unknown report "{report}". Use monthly|daily|pending|leave|department'
+        )
 
 
 def models_Q_present():

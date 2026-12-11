@@ -55,7 +55,23 @@ class Attendance(models.Model):
     )
     date = models.DateField(db_index=True)
     check_in = models.DateTimeField(null=True, blank=True)
+    check_in_latitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    check_in_longitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    check_in_accuracy_m = models.FloatField(null=True, blank=True)
+    check_in_address = models.TextField(blank=True, default='')
     check_out = models.DateTimeField(null=True, blank=True)
+    check_out_latitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    check_out_longitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    check_out_accuracy_m = models.FloatField(null=True, blank=True)
+    check_out_address = models.TextField(blank=True, default='')
     working_hours = models.DecimalField(
         max_digits=5, decimal_places=2, null=True, blank=True
     )

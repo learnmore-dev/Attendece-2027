@@ -4,9 +4,20 @@ from accounts.models import EmployeeProfile
 
 
 class LeaveType(models.Model):
+    """
+    Leave types with their rules.
+    Codes:
+        CL               - Casual Leave    : 1/month, carry forward if unused
+        WEEK_OFF         - Week Off        : 4/month added, max 52/year
+        MANDATORY_HOLIDAY- Mandatory Holi. : 5 total/year (admin creates list)
+        OPTIONAL_HOLIDAY - Optional Holi.  : 5 total/year (employee picks from list)
+        LOP              - Loss of Pay     : No balance, tracks unpaid leave
+    """
     name = models.CharField(max_length=50)
-    code = models.CharField(max_length=20, unique=True)
+    code = models.CharField(max_length=30, unique=True)
     is_paid = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+    employee_can_apply = models.BooleanField(default=True)
     description = models.TextField(blank=True)
 
     class Meta:
@@ -18,6 +29,13 @@ class LeaveType(models.Model):
 
 
 class LeaveBalance(models.Model):
+    """
+    Tracks leave balance per employee, per leave type, per year.
+    - CL      : year-level (month=None), allocated grows by 1 each month (carry forward)
+    - WEEK_OFF: year-level (month=None), allocated grows by 4 each month, max 52/year
+    - MANDATORY_HOLIDAY / OPTIONAL_HOLIDAY: year-level, fixed allocation (5 each)
+    - LOP     : not tracked here (always available)
+    """
     employee = models.ForeignKey(
         EmployeeProfile, on_delete=models.CASCADE, related_name='leave_balances'
     )
@@ -25,21 +43,22 @@ class LeaveBalance(models.Model):
         LeaveType, on_delete=models.CASCADE, related_name='balances'
     )
     year = models.IntegerField()
-    month = models.IntegerField(null=True, blank=True)  # None = annual, 1-12 = monthly
-    allocated = models.DecimalField(max_digits=5, decimal_places=1)
+    allocated = models.DecimalField(max_digits=5, decimal_places=1, default=0)
     consumed = models.DecimalField(max_digits=5, decimal_places=1, default=0)
+    # When True, yearly auto top-up (52 WO / 12 CL) will not override admin allocation.
+    pool_locked = models.BooleanField(default=False)
 
     class Meta:
         verbose_name = 'Leave Balance'
         verbose_name_plural = 'Leave Balances'
-        unique_together = ('employee', 'leave_type', 'year', 'month')
+        unique_together = ('employee', 'leave_type', 'year')
 
     def __str__(self):
-        return f"{self.employee.employee_id} | {self.leave_type.code} | {self.year}/{self.month}"
+        return f"{self.employee.employee_id} | {self.leave_type.code} | {self.year} | bal={self.balance}"
 
     @property
     def balance(self):
-        return self.allocated - self.consumed
+        return max(self.allocated - self.consumed, 0)
 
 
 class LeaveApplication(models.Model):
@@ -73,6 +92,13 @@ class LeaveApplication(models.Model):
     )
     reviewed_on = models.DateTimeField(null=True, blank=True)
     admin_comment = models.TextField(blank=True)
+    # For holiday-linked applications
+    holiday = models.ForeignKey(
+        'holidays.Holiday',
+        on_delete=models.PROTECT,
+        null=True, blank=True,
+        related_name='leave_applications',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -86,14 +112,13 @@ class LeaveApplication(models.Model):
 
 
 class LeaveTransaction(models.Model):
+    """Audit trail for every balance change."""
     TYPE_CREDIT = 'CREDIT'
     TYPE_DEBIT = 'DEBIT'
-    TYPE_ADJUSTMENT = 'ADJUSTMENT'
 
     TYPE_CHOICES = [
         (TYPE_CREDIT, 'Credit'),
         (TYPE_DEBIT, 'Debit'),
-        (TYPE_ADJUSTMENT, 'Adjustment'),
     ]
 
     employee = models.ForeignKey(
@@ -108,6 +133,7 @@ class LeaveTransaction(models.Model):
     )
     transaction_type = models.CharField(max_length=20, choices=TYPE_CHOICES)
     amount = models.DecimalField(max_digits=5, decimal_places=1)
+    balance_before = models.DecimalField(max_digits=5, decimal_places=1)
     balance_after = models.DecimalField(max_digits=5, decimal_places=1)
     description = models.TextField(blank=True)
     created_by = models.ForeignKey(

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.core.management.base import BaseCommand
 from django.contrib.auth import get_user_model
 
@@ -25,18 +27,46 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         AttendanceSettings.get_settings()
 
-        defaults = [
-            ('WEEK_OFF', 'Week Off', True),
-            ('CL', 'Casual Leave', True),
-            ('LOP', 'Loss of Pay', False),
-            ('OPTIONAL_HOLIDAY', 'Optional Holiday', True),
+        seeds = [
+            dict(
+                code='WEEK_OFF', name='Week Off', is_paid=True, is_mandatory=True,
+                monthly_allocation_full=Decimal('4.0'), monthly_allocation_intern=Decimal('4.0'),
+                monthly_cap=Decimal('4.0'), applicable_to_intern=True, applicable_to_full_time=True,
+                sort_order=1,
+            ),
+            dict(
+                code='CL', name='Casual Leave', is_paid=True, is_mandatory=False,
+                monthly_allocation_full=Decimal('1.0'), monthly_allocation_intern=None,
+                monthly_cap=Decimal('1.0'),
+                applicable_to_intern=False, applicable_to_full_time=True,
+                sort_order=2,
+            ),
+            dict(
+                code='MANDATORY_HOLIDAY', name='Mandatory Holiday', is_paid=True,
+                employee_can_apply=True, applicable_to_intern=True, applicable_to_full_time=True,
+                sort_order=3,
+            ),
+            dict(
+                code='PAID', name='Paid Leave', is_paid=True, is_mandatory=True,
+                employee_can_apply=False,
+                monthly_allocation_full=Decimal('2.0'), monthly_allocation_intern=Decimal('2.0'),
+                applicable_to_intern=True, applicable_to_full_time=True,
+                sort_order=5,
+            ),
+            dict(
+                code='LOP', name='Loss of Pay', is_paid=False, employee_can_apply=False,
+                sort_order=90,
+            ),
+            dict(
+                code='OPTIONAL_HOLIDAY', name='Optional Holiday', is_paid=True,
+                employee_can_apply=True, applicable_to_intern=True, applicable_to_full_time=True,
+                sort_order=4,
+            ),
         ]
-        for code, name, is_paid in defaults:
-            LeaveType.objects.update_or_create(
-                code=code,
-                defaults={'name': name, 'is_paid': is_paid},
-            )
-        self.stdout.write(self.style.SUCCESS('Leave types ready.'))
+        for row in seeds:
+            code = row.pop('code')
+            LeaveType.objects.update_or_create(code=code, defaults=row)
+        self.stdout.write(self.style.SUCCESS('Leave types ready (admin can add/edit in dashboard).'))
 
         email = options['admin_email'].lower()
         password = options['admin_password']
@@ -58,8 +88,18 @@ class Command(BaseCommand):
         else:
             self.stdout.write(self.style.WARNING(f'Admin already exists: {email}'))
 
+        from holidays.seed import seed_learnmore_holidays
+
+        stats = seed_learnmore_holidays(apply_mandatory_attendance=False)
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'Holidays {stats["years"]}: {stats["mandatory"]} mandatory, {stats["optional"]} optional '
+                f'(pick any {stats["optional_entitlement"]}/year, max 2/quarter).'
+            )
+        )
+
         self.stdout.write(
             self.style.NOTICE(
-                'Employees use the mobile app login; admins use the same JWT login with is_staff=True.'
+                'Interns: Week Off + Paid Leave only (no CL). Full-time: types enabled in admin.'
             )
         )

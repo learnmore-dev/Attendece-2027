@@ -16,6 +16,7 @@ from .serializers import (
     ForgotPasswordSerializer, ResetPasswordSerializer,
 )
 from utils.response import success_response, error_response
+from .password_reset_email import send_password_reset_email
 
 User = get_user_model()
 
@@ -59,18 +60,19 @@ class LoginView(APIView):
 
 
 class LogoutView(APIView):
-    permission_classes = [IsAuthenticated]
+    """Accepts refresh in body only — access token may already be expired."""
+    permission_classes = [AllowAny]
 
     def post(self, request):
+        refresh_token = request.data.get('refresh')
+        if not refresh_token:
+            return success_response(message='Logged out successfully')
         try:
-            refresh_token = request.data.get('refresh')
-            if not refresh_token:
-                return error_response(message='Refresh token is required', error_code='MISSING_TOKEN')
             token = RefreshToken(refresh_token)
             token.blacklist()
-            return success_response(message='Logged out successfully')
         except TokenError:
-            return error_response(message='Invalid or expired token', error_code='INVALID_TOKEN')
+            pass
+        return success_response(message='Logged out successfully')
 
 
 class ProfileView(APIView):
@@ -139,17 +141,36 @@ class ForgotPasswordView(APIView):
                 message='If an account exists for this email, reset instructions were sent.',
             )
 
+        if user.username != email:
+            user.username = email
+            user.save(update_fields=['username'])
+
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
-        payload = {
-            'message': 'Password reset token generated.',
-        }
-        if settings.DEBUG:
-            payload['reset'] = {
+        emailed = send_password_reset_email(user, uid, token)
+
+        data_payload = {}
+        # Dev / Expo: auto-open reset screen when email not configured
+        if settings.DEBUG or not emailed:
+            data_payload['reset'] = {
                 'uid': uid,
                 'token': token,
             }
-        return success_response(data=payload, message=payload['message'])
+
+        if emailed:
+            msg = (
+                'Password reset link aapke email par bhej diya gaya. '
+                'Link kholo → app mein naya password set karein.'
+            )
+        elif settings.DEBUG:
+            msg = 'Dev mode: email skip — ab seedha naya password set karein.'
+        else:
+            msg = (
+                'Email server configure nahi hai — admin se SMTP .env set karwayein, '
+                'ya DEBUG mode par dev reset token use karein.'
+            )
+
+        return success_response(data=data_payload, message=msg)
 
 
 class ResetPasswordView(APIView):
@@ -171,5 +192,7 @@ class ResetPasswordView(APIView):
             return error_response(message='Invalid or expired token', error_code='INVALID_TOKEN')
 
         user.set_password(serializer.validated_data['new_password'])
+        if user.username != user.email:
+            user.username = user.email
         user.save()
         return success_response(message='Password reset successfully')

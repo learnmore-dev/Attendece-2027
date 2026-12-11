@@ -26,7 +26,16 @@ class AdminHolidayListCreateView(APIView):
         serializer = HolidaySerializer(data=request.data)
         if not serializer.is_valid():
             return error_response(message='Validation failed', details=serializer.errors)
-        holiday = serializer.save()
+        try:
+            holiday = serializer.save()
+        except Exception as exc:
+            from django.db import IntegrityError
+
+            if isinstance(exc, IntegrityError):
+                return error_response(
+                    message='Is date par holiday pehle se hai. Doosri date choose karein.',
+                )
+            raise
         from holidays.services import apply_mandatory_holiday_to_all
         apply_mandatory_holiday_to_all(holiday)
         return created_response(

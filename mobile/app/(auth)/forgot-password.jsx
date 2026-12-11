@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { requestForgotPassword } from '../../services/auth';
@@ -13,17 +14,25 @@ export default function ForgotPasswordScreen() {
     setError('');
     setMessage('');
     if (!email.trim()) {
-      setError('Enter your registered email.');
+      setError('Apna registered email likho (yahi login username hai).');
       return;
     }
     setLoading(true);
     try {
       const res = await requestForgotPassword(email.trim().toLowerCase());
-      let text = res?.message || 'If an account exists, reset instructions were sent.';
-      if (res?.reset) {
-        text = `${text}\n\nDev: uid=${res.reset.uid} token=${res.reset.token}`;
+      setMessage(
+        res?.message || 'Agar account hai to reset steps bhej diye gaye. Purana data safe rehta hai.'
+      );
+      if (res?.reset?.uid && res?.reset?.token) {
+        router.push({
+          pathname: '/(auth)/reset-password',
+          params: {
+            uid: res.reset.uid,
+            token: res.reset.token,
+            email: email.trim().toLowerCase(),
+          },
+        });
       }
-      setMessage(text);
     } catch (e) {
       setError(e.message || 'Request failed');
     } finally {
@@ -33,7 +42,10 @@ export default function ForgotPasswordScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.help}>We'll send reset steps to your email address.</Text>
+      <Text style={styles.title}>Forgot password</Text>
+      <Text style={styles.help}>
+        Email daalo jo admin ne diya hai. Usi se login hota hai. Naya password set karoge to purani attendance aur leave data delete nahi hoti.
+      </Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {message ? <Text style={styles.ok}>{message}</Text> : null}
       <TextInput
@@ -42,11 +54,15 @@ export default function ForgotPasswordScreen() {
         onChangeText={setEmail}
         keyboardType="email-address"
         autoCapitalize="none"
-        placeholder="Email"
+        placeholder="Work email"
         placeholderTextColor={colors.textMuted}
       />
       <Pressable style={styles.button} onPress={onSubmit} disabled={loading}>
-        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Send link</Text>}
+        {loading ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.buttonText}>Reset password</Text>
+        )}
       </Pressable>
     </View>
   );
@@ -54,7 +70,8 @@ export default function ForgotPasswordScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 24, backgroundColor: colors.background },
-  help: { color: colors.textMuted, marginBottom: 16, lineHeight: 20 },
+  title: { fontSize: 22, fontWeight: '800', color: colors.text, marginBottom: 8 },
+  help: { color: colors.textMuted, marginBottom: 16, lineHeight: 22 },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,

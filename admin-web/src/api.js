@@ -1,6 +1,8 @@
 import axios from 'axios';
+import { notifyUnauthorized } from './authSession';
+import { resolveApiBase } from './utils/apiBase';
 
-const baseURL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+const baseURL = resolveApiBase();
 
 const api = axios.create({ baseURL, headers: { 'Content-Type': 'application/json' } });
 
@@ -10,11 +12,59 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+function errMessage(err) {
+  if (!err?.response) {
+    return `Backend tak nahi pahunch paaye (${baseURL}). Django runserver 0.0.0.0:8000 chalao.`;
+  }
+  const body = err?.response?.data;
+  if (body?.details && typeof body.details === 'object') {
+    const parts = Object.entries(body.details).map(([field, msgs]) => {
+      const text = Array.isArray(msgs) ? msgs.join(' ') : String(msgs);
+      return `${field}: ${text}`;
+    });
+    if (parts.length) {
+      return `${body.message || 'Validation failed'} — ${parts.join('; ')}`;
+    }
+  }
+  if (body?.message) return body.message;
+  if (body?.detail) return body.detail;
+  if (body?.details) return JSON.stringify(body.details);
+  return err?.message || 'Request failed';
+}
+
 export function unwrap(res) {
   const body = res.data;
   if (body?.success === false) throw new Error(body.message || 'Request failed');
   return body?.data ?? body;
 }
+
+async function blobErrorMessage(blob) {
+  try {
+    const text = await blob.text();
+    const j = JSON.parse(text);
+    return j.message || j.detail || text.slice(0, 200);
+  } catch {
+    return 'Download failed';
+  }
+}
+
+api.interceptors.response.use(
+  (r) => r,
+  async (err) => {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      notifyUnauthorized();
+    }
+    if (status === 404 && err?.config?.responseType === 'blob') {
+      return Promise.reject(
+        new Error(
+          'Export failed (404). Django restart karo (backend fix ke baad), login check karo, Month + Year chuno, phir retry.'
+        )
+      );
+    }
+    return Promise.reject(new Error(errMessage(err)));
+  }
+);
 
 export function unwrapList(res) {
   const body = res.data;
@@ -22,17 +72,50 @@ export function unwrapList(res) {
   return { data: body.data, pagination: body.pagination };
 }
 
-export async function login(email, password) {
-  const res = await api.post('/api/auth/login/', { email, password });
+export async function login(loginId, password) {
+  const res = await api.post('/api/auth/login/', { login: loginId.trim(), password });
   const payload = unwrap(res);
-  if (!payload.user?.is_staff) throw new Error('Admin account required.');
+  const user = payload.user;
+  if (!user?.is_staff && !user?.profile) {
+    throw new Error('Employee profile not found. Admin se contact karein.');
+  }
   localStorage.setItem('sa_admin_token', payload.access);
   localStorage.setItem('sa_admin_refresh', payload.refresh);
-  return payload.user;
+  return user;
 }
 
-export async function getDashboard() {
-  return unwrap(await api.get('/api/admin/dashboard/'));
+export function homePathForUser(user) {
+  if (!user) return '/login';
+  return user.is_staff ? '/' : '/employee';
+}
+
+export async function getTodayAttendance() {
+  return unwrap(await api.get('/api/attendance/today/'));
+}
+
+export async function checkIn(body = {}) {
+  return unwrap(await api.post('/api/attendance/check-in/', body));
+}
+
+export async function checkOut(notes = '') {
+  return unwrap(await api.post('/api/attendance/check-out/', { notes }));
+}
+
+export async function getLeaveBalances(params) {
+  return unwrap(await api.get('/api/leaves/balance/', { params })) ?? [];
+}
+
+export async function getMyLeaves(params) {
+  const { data } = unwrapList(await api.get('/api/leaves/my-leaves/', { params }));
+  return data ?? [];
+}
+
+export async function getDashboard(params) {
+  return unwrap(await api.get('/api/admin/dashboard/', { params }));
+}
+
+export async function getSocialDailyReport(date) {
+  return unwrap(await api.get('/api/admin/social/daily/', { params: date ? { date } : {} }));
 }
 
 export async function getEmployees(params) {
@@ -73,8 +156,41 @@ export async function getLeaves(params) {
   return unwrapList(await api.get('/api/admin/leaves/', { params }));
 }
 
+export async function getAdminLeaveBalances(params = {}) {
+  return unwrap(await api.get('/api/admin/leaves/balances/', { params }));
+}
+
 export async function leaveAction(id, action, admin_comment = '') {
-  return unwrap(await api.post(`/api/admin/leaves/${id}/`, { action, admin_comment }));
+  const res = await api.post(`/api/admin/leaves/${id}/`, { action, admin_comment });
+  const body = res.data;
+  if (body?.success === false) throw new Error(body.message || 'Request failed');
+  return body?.message || body?.data;
+}
+
+/** Admin: leave record karna (approve optional). */
+export async function createAdminLeave(data) {
+  return unwrap(await api.post('/api/admin/leaves/', data));
+}
+
+/** Week off / CL yearly allocated days adjust. */
+export async function patchLeaveBalance(data) {
+  return unwrap(await api.patch('/api/admin/leaves/balances/', data));
+}
+
+export async function getLeaveTypes() {
+  return unwrap(await api.get('/api/admin/leaves/types/'));
+}
+
+export async function createLeaveType(data) {
+  return unwrap(await api.post('/api/admin/leaves/types/', data));
+}
+
+export async function updateLeaveType(id, data) {
+  return unwrap(await api.patch(`/api/admin/leaves/types/${id}/`, data));
+}
+
+export async function deleteLeaveType(id) {
+  return unwrap(await api.delete(`/api/admin/leaves/types/${id}/`));
 }
 
 export async function getHolidays() {
@@ -93,6 +209,54 @@ export async function removeHoliday(id) {
 export function reportUrl(report, params = {}) {
   const q = new URLSearchParams({ report, format: 'xlsx', ...params });
   return `${baseURL}/api/admin/reports/export/?${q}`;
+}
+
+function filenameFromDisposition(header) {
+  if (!header) return '';
+  const m = /filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i.exec(header);
+  return m ? decodeURIComponent(m[1].trim()) : '';
+}
+
+/** Excel/PDF download with auth (same axios session as rest of admin). */
+export async function downloadReport(report, params = {}) {
+  const url = '/api/admin/attendance/export/monthly/';
+  const query =
+    report === 'monthly'
+      ? {
+          report: 'monthly',
+          format: 'xlsx',
+          year: params.year,
+          month: params.month,
+          ...(params.employee ? { employee: params.employee } : {}),
+        }
+      : { report, format: 'xlsx', ...params };
+
+  const res = await api.get(url, {
+    params: query,
+    responseType: 'blob',
+  });
+  const type = res.headers['content-type'] || '';
+  if (type.includes('application/json') || res.data?.type?.includes('json')) {
+    throw new Error(await blobErrorMessage(res.data));
+  }
+  const name =
+    filenameFromDisposition(res.headers['content-disposition']) ||
+    (report === 'monthly' && params.year && params.month
+      ? `attendance-${params.year}-${String(params.month).padStart(2, '0')}.xlsx`
+      : `${report}.xlsx`);
+  return { blob: res.data, filename: name };
+}
+
+export function saveDownloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 
 export default api;

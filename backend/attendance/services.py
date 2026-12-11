@@ -2,9 +2,66 @@
 Attendance calculation service.
 Modular design — break-time deductions can be added here later.
 """
+import threading
+
 from django.utils import timezone
+
+# Project TIME_ZONE is Asia/Kolkata (settings.py). localdate()/now() use IST.
 from django.db import transaction
+from .geocode import reverse_geocode
 from .models import Attendance, AttendanceCorrectionLog, AttendanceSettings
+
+
+def _coord_fallback(latitude, longitude):
+    try:
+        return f'{float(latitude):.6f}, {float(longitude):.6f}'
+    except (TypeError, ValueError):
+        return ''
+
+
+def _resolve_address(latitude, longitude, client_address=''):
+    """Fast path only — no HTTP during check-in (hotspot timeout fix)."""
+    if client_address and str(client_address).strip():
+        return str(client_address).strip()[:500]
+    if latitude is not None and longitude is not None:
+        return _coord_fallback(latitude, longitude)
+    return ''
+
+
+def _enrich_address_async(attendance_id, field):
+    """Background Nominatim — updates address after save if still coord-only."""
+
+    def worker():
+        try:
+            record = Attendance.objects.filter(pk=attendance_id).first()
+            if not record:
+                return
+            if field == 'in':
+                lat, lng, current = (
+                    record.check_in_latitude,
+                    record.check_in_longitude,
+                    record.check_in_address or '',
+                )
+                addr_field = 'check_in_address'
+            else:
+                lat, lng, current = (
+                    record.check_out_latitude,
+                    record.check_out_longitude,
+                    record.check_out_address or '',
+                )
+                addr_field = 'check_out_address'
+            if lat is None or lng is None:
+                return
+            if current and _coord_fallback(lat, lng) != current.strip():
+                return
+            resolved = reverse_geocode(lat, lng, timeout=8)
+            if not resolved or resolved == _coord_fallback(lat, lng):
+                return
+            Attendance.objects.filter(pk=attendance_id).update(**{addr_field: resolved[:500]})
+        except Exception:
+            pass
+
+    threading.Thread(target=worker, daemon=True).start()
 
 
 def calculate_working_hours(check_in, check_out):
@@ -46,7 +103,14 @@ def determine_status(working_hours, check_in, check_out):
 
 
 @transaction.atomic
-def process_check_in(employee, notes=''):
+def process_check_in(
+    employee,
+    notes='',
+    latitude=None,
+    longitude=None,
+    accuracy_m=None,
+    location_address='',
+):
     """
     Create a new attendance record for today's check-in.
     Returns (attendance_record, error_message).
@@ -61,21 +125,60 @@ def process_check_in(employee, notes=''):
         existing.check_in = timezone.now()
         existing.status = Attendance.STATUS_PENDING
         existing.notes = notes
+        if latitude is not None and longitude is not None:
+            existing.check_in_latitude = latitude
+            existing.check_in_longitude = longitude
+            existing.check_in_accuracy_m = accuracy_m
+            existing.check_in_address = _resolve_address(
+                latitude, longitude, location_address
+            )
         existing.save()
+        if latitude is not None and not (location_address and str(location_address).strip()):
+            _enrich_address_async(existing.id, 'in')
         return existing, None
 
+    addr = _resolve_address(latitude, longitude, location_address) if latitude is not None else ''
     record = Attendance.objects.create(
         employee=employee,
         date=today,
         check_in=timezone.now(),
+        check_in_latitude=latitude,
+        check_in_longitude=longitude,
+        check_in_accuracy_m=accuracy_m,
+        check_in_address=addr,
         status=Attendance.STATUS_PENDING,
         notes=notes,
     )
+    if latitude is not None and not (location_address and str(location_address).strip()):
+        _enrich_address_async(record.id, 'in')
     return record, None
 
 
+def recalculate_attendance_record(record, *, force_status=False):
+    """Recompute working_hours and status from check-in/out."""
+    if not (record.check_in and record.check_out):
+        return record, False
+    wh = calculate_working_hours(record.check_in, record.check_out)
+    new_status = determine_status(wh, record.check_in, record.check_out)
+    old_wh = float(record.working_hours) if record.working_hours is not None else None
+    will_set_status = force_status or not record.is_manual
+    changed = old_wh != wh or (will_set_status and record.status != new_status)
+    record.working_hours = wh
+    if will_set_status:
+        record.status = new_status
+    record.save(update_fields=['working_hours', 'status', 'updated_at'])
+    return record, changed
+
+
 @transaction.atomic
-def process_check_out(employee, notes=''):
+def process_check_out(
+    employee,
+    notes='',
+    latitude=None,
+    longitude=None,
+    accuracy_m=None,
+    location_address='',
+):
     """
     Update today's attendance with check-out time and recalculate status.
     Returns (attendance_record, error_message).
@@ -91,11 +194,20 @@ def process_check_out(employee, notes=''):
     record.check_out = timezone.now()
     if notes:
         record.notes = notes
+    if latitude is not None and longitude is not None:
+        record.check_out_latitude = latitude
+        record.check_out_longitude = longitude
+        record.check_out_accuracy_m = accuracy_m
+        record.check_out_address = _resolve_address(
+            latitude, longitude, location_address
+        )
 
     working_hours = calculate_working_hours(record.check_in, record.check_out)
     record.working_hours = working_hours
     record.status = determine_status(working_hours, record.check_in, record.check_out)
     record.save()
+    if latitude is not None and not (location_address and str(location_address).strip()):
+        _enrich_address_async(record.id, 'out')
     return record, None
 
 

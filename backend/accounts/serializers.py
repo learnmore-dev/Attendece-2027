@@ -2,6 +2,7 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
+from rest_framework.fields import empty
 from .models import User, EmployeeProfile
 
 
@@ -18,6 +19,7 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', read_only=True)
     last_name = serializers.CharField(source='user.last_name', read_only=True)
     full_name = serializers.CharField(source='user.full_name', read_only=True)
+    is_staff = serializers.BooleanField(source='user.is_staff', read_only=True)
     is_active_account = serializers.BooleanField(source='user.is_active', read_only=True)
     profile_photo_url = serializers.SerializerMethodField()
 
@@ -25,7 +27,7 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
         model = EmployeeProfile
         fields = [
             'id', 'employee_id', 'email', 'first_name', 'last_name', 'full_name',
-            'mobile', 'department', 'designation', 'joining_date',
+            'mobile', 'department', 'designation', 'joining_date', 'employment_type', 'is_staff',
             'profile_photo', 'profile_photo_url', 'is_active', 'is_active_account',
             'created_at', 'updated_at',
         ]
@@ -53,16 +55,29 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError({'login': 'Email or mobile is required.'})
 
         user = None
+        id_upper = identifier.upper()
         if '@' in identifier:
             email = identifier.lower()
             user = User.objects.filter(email=email).first()
+        elif id_upper.startswith('LMT') or id_upper.startswith('EMP'):
+            profile = EmployeeProfile.objects.select_related('user').filter(
+                employee_id__iexact=identifier.strip()
+            ).first()
+            if profile:
+                user = profile.user
         else:
             profile = EmployeeProfile.objects.select_related('user').filter(mobile=identifier).first()
             if profile:
                 user = profile.user
+            if not user:
+                profile = EmployeeProfile.objects.select_related('user').filter(
+                    employee_id__iexact=identifier.strip()
+                ).first()
+                if profile:
+                    user = profile.user
 
         if not user:
-            raise serializers.ValidationError('Invalid email/mobile or password')
+            raise serializers.ValidationError('Invalid email, employee ID or password')
 
         authenticated = authenticate(username=user.email, password=password)
         if not authenticated:
@@ -84,8 +99,18 @@ class EmployeeCreateSerializer(serializers.Serializer):
     department = serializers.CharField(max_length=100, required=False, allow_blank=True)
     designation = serializers.CharField(max_length=100, required=False, allow_blank=True)
     joining_date = serializers.DateField(required=False, allow_null=True)
+    employment_type = serializers.ChoiceField(
+        choices=EmployeeProfile.EMPLOYMENT_CHOICES, default=EmployeeProfile.FULL_TIME
+    )
     profile_photo = serializers.ImageField(required=False, allow_null=True)
     employee_id = serializers.CharField(max_length=20, required=False, allow_blank=True)
+
+    def run_validation(self, data=empty):
+        if isinstance(data, dict):
+            data = {**data}
+            if data.get('joining_date') in ('', None):
+                data.pop('joining_date', None)
+        return super().run_validation(data)
 
     def validate_email(self, value):
         value = value.lower().strip()
@@ -123,16 +148,16 @@ class EmployeeCreateSerializer(serializers.Serializer):
             department=validated_data.get('department', ''),
             designation=validated_data.get('designation', ''),
             joining_date=validated_data.get('joining_date'),
+            employment_type=validated_data.get('employment_type', EmployeeProfile.FULL_TIME),
         )
 
         if photo:
             profile.profile_photo = photo
             profile.save()
 
-        from django.utils import timezone
-        from leaves.services import credit_monthly_leaves
-        now = timezone.localdate()
-        credit_monthly_leaves(profile, now.year, now.month)
+        from leaves.services import initialize_employee_balances
+
+        initialize_employee_balances(profile)
 
         return profile
 
@@ -148,6 +173,9 @@ class EmployeeUpdateSerializer(serializers.Serializer):
     joining_date = serializers.DateField(required=False, allow_null=True)
     profile_photo = serializers.ImageField(required=False, allow_null=True)
     is_active = serializers.BooleanField(required=False)
+    employment_type = serializers.ChoiceField(
+        choices=EmployeeProfile.EMPLOYMENT_CHOICES, required=False
+    )
     employee_id = serializers.CharField(max_length=20, required=False)
 
     def validate_email(self, value):
@@ -184,7 +212,10 @@ class EmployeeUpdateSerializer(serializers.Serializer):
             user.is_active = validated_data['is_active']
         user.save()
 
-        profile_fields = ['mobile', 'department', 'designation', 'joining_date', 'is_active', 'employee_id']
+        profile_fields = [
+            'mobile', 'department', 'designation', 'joining_date', 'is_active',
+            'employee_id', 'employment_type',
+        ]
         for field in profile_fields:
             if field in validated_data:
                 val = validated_data[field]

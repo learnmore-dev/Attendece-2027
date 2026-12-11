@@ -6,7 +6,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = config('SECRET_KEY', default='django-insecure-change-me')
 DEBUG = config('DEBUG', default=True, cast=bool)
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1').split(',')
+_hosts = [h.strip() for h in config('ALLOWED_HOSTS', default='localhost,127.0.0.1').split(',') if h.strip()]
+# Dev: phone hotspot / Wi‑Fi — PC IP har baar badalta hai
+ALLOWED_HOSTS = ['*'] if DEBUG else _hosts
 
 DJANGO_APPS = [
     'django.contrib.admin',
@@ -31,6 +33,7 @@ LOCAL_APPS = [
     'leaves',
     'holidays',
     'reports',
+    'social',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -138,8 +141,44 @@ CORS_ALLOWED_ORIGINS = config(
     default='http://localhost:5173,http://localhost:3000'
 ).split(',')
 
-CORS_ALLOW_ALL_ORIGINS = config('CORS_ALLOW_ALL_ORIGINS', default=False, cast=bool)
+CORS_ALLOW_ALL_ORIGINS = config(
+    'CORS_ALLOW_ALL_ORIGINS',
+    default=DEBUG,
+    cast=bool,
+)
 CORS_ALLOW_CREDENTIALS = True
+
+# ─── Email (Gmail SMTP — set EMAIL_HOST_* in backend/.env) ─────────────────────
+EMAIL_BACKEND = config(
+    'EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend'
+)
+EMAIL_HOST = config('EMAIL_HOST', default='smtp.gmail.com')
+EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
+EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
+DEFAULT_FROM_EMAIL = config(
+    'DEFAULT_FROM_EMAIL',
+    default=EMAIL_HOST_USER or 'SmartAttend <noreply@localhost>',
+)
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+LEAVE_APPROVAL_NOTIFY_EMAIL = config(
+    'LEAVE_APPROVAL_NOTIFY_EMAIL', default='True', cast=bool
+)
+LEAVE_APPLY_NOTIFY_ADMIN_EMAIL = config(
+    'LEAVE_APPLY_NOTIFY_ADMIN_EMAIL', default='True', cast=bool
+)
+LEAVE_ADMIN_EMAIL = config(
+    'LEAVE_ADMIN_EMAIL', default=EMAIL_HOST_USER or 'learnmore2016015@gmail.com'
+)
+PASSWORD_RESET_APP_SCHEME = config('PASSWORD_RESET_APP_SCHEME', default='smartattend')
+
+# Leave balances & mobile holiday pickers use calendar year (today.year).
+# While testing in 2026, keep next year off so 2026/2027 counts don't mix.
+# Set True before Jan if you want employees to see next year's list early.
+LEAVE_INCLUDE_NEXT_CALENDAR_YEAR = config(
+    'LEAVE_INCLUDE_NEXT_CALENDAR_YEAR', default=False, cast=bool
+)
 
 CORS_ALLOW_HEADERS = [
     'accept',

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import Constants from 'expo-constants';
+import { resolveServiceUrl } from './networkHost';
 import {
   getAccessToken,
   getRefreshToken,
@@ -8,16 +9,46 @@ import {
 } from './storage';
 
 const extra = Constants.expoConfig?.extra ?? {};
-const baseURL =
-  process.env.EXPO_PUBLIC_API_URL || extra.apiUrl || 'http://127.0.0.1:8000';
+const baseURL = resolveServiceUrl(
+  process.env.EXPO_PUBLIC_API_URL || extra.apiUrl || '',
+  8000
+);
 
 const api = axios.create({
   baseURL,
-  timeout: 20000,
+  timeout: 12000,
   headers: { 'Content-Type': 'application/json' },
 });
 
+export function getApiBaseUrl() {
+  return baseURL;
+}
+
 let refreshPromise = null;
+let onSessionExpired = null;
+
+export function setOnSessionExpired(handler) {
+  onSessionExpired = handler;
+}
+
+export function getApiErrorMessage(error) {
+  const body = error.response?.data;
+  if (body?.message) return body.message;
+  if (body?.details) {
+    const d = body.details;
+    if (typeof d === 'string') return d;
+    const first = Object.values(d).flat?.()[0];
+    if (typeof first === 'string') return first;
+    if (first && typeof first === 'object' && first[0]) return String(first[0]);
+  }
+  if (error.response?.status === 401) {
+    return 'Session expired. Please sign in again.';
+  }
+  if (error.code === 'NETWORK' || !error.response) {
+    return error.message || 'Network error';
+  }
+  return error.message || 'Request failed';
+}
 
 async function refreshAccessToken() {
   const refresh = await getRefreshToken();
@@ -48,7 +79,8 @@ api.interceptors.response.use(
       original &&
       !original._retry &&
       !original.url?.includes('/api/auth/login') &&
-      !original.url?.includes('/api/auth/refresh')
+      !original.url?.includes('/api/auth/refresh') &&
+      !original.url?.includes('/api/auth/logout')
     ) {
       original._retry = true;
       try {
@@ -62,7 +94,15 @@ api.interceptors.response.use(
         return api(original);
       } catch {
         await clearSession();
+        onSessionExpired?.();
       }
+    }
+    if (!error.response) {
+      const err = new Error(
+        `Cannot reach server at ${baseURL}. PC hotspot/Wi‑Fi same network? Django: runserver 0.0.0.0:8000, firewall allow port 8000.`
+      );
+      err.code = 'NETWORK';
+      return Promise.reject(err);
     }
     return Promise.reject(error);
   }
@@ -83,4 +123,4 @@ export function unwrap(response) {
 }
 
 export default api;
-export { baseURL };
+export { baseURL, refreshAccessToken };

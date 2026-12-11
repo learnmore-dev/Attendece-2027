@@ -42,8 +42,20 @@ class User(AbstractUser):
 
 
 class EmployeeProfile(models.Model):
+    ID_PREFIX = 'LMT'
+
+    FULL_TIME = 'FULL_TIME'
+    INTERN = 'INTERN'
+    EMPLOYMENT_CHOICES = [
+        (FULL_TIME, 'Full time'),
+        (INTERN, 'Intern'),
+    ]
+
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name='employee_profile'
+    )
+    employment_type = models.CharField(
+        max_length=20, choices=EMPLOYMENT_CHOICES, default=FULL_TIME, db_index=True
     )
     employee_id = models.CharField(max_length=20, unique=True, db_index=True)
     mobile = models.CharField(max_length=15, unique=True, null=True, blank=True)
@@ -65,14 +77,22 @@ class EmployeeProfile(models.Model):
     def __str__(self):
         return f"{self.employee_id} - {self.user.full_name}"
 
+    @staticmethod
+    def parse_employee_id_number(employee_id):
+        if not employee_id:
+            return 0
+        raw = str(employee_id).strip().upper()
+        for prefix in ('LMT', 'EMP'):
+            if raw.startswith(prefix) and len(raw) > len(prefix):
+                try:
+                    return int(raw[len(prefix) :])
+                except ValueError:
+                    return 0
+        return 0
+
     @classmethod
     def generate_employee_id(cls):
-        last = cls.objects.order_by('-employee_id').first()
-        if not last:
-            return 'EMP001'
-        try:
-            num = int(last.employee_id.replace('EMP', ''))
-            return f'EMP{str(num + 1).zfill(3)}'
-        except (ValueError, AttributeError):
-            count = cls.objects.count()
-            return f'EMP{str(count + 1).zfill(3)}'
+        max_num = 0
+        for eid in cls.objects.values_list('employee_id', flat=True):
+            max_num = max(max_num, cls.parse_employee_id_number(eid))
+        return f'{cls.ID_PREFIX}{str(max_num + 1).zfill(3)}'

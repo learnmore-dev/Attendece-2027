@@ -1,11 +1,15 @@
 from django.urls import path
 from .admin_views import (
-    AdminAttendanceListView, AdminAttendanceDetailView,
-    AdminResolvePendingView, AdminPendingListView,
+    AdminAttendanceListView,
+    AdminAttendanceDetailView,
+    AdminAttendanceMonthlyExportView,
+    AdminResolvePendingView,
+    AdminPendingListView,
     AdminCorrectionLogView,
 )
 
 urlpatterns = [
+    path('export/monthly/', AdminAttendanceMonthlyExportView.as_view(), name='admin-attendance-export-monthly'),
     path('pending/', AdminPendingListView.as_view(), name='admin-pending-list'),
     path('correction-log/', AdminCorrectionLogView.as_view(), name='admin-correction-log'),
     path('', AdminAttendanceListView.as_view(), name='admin-attendance-list'),
