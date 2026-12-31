@@ -10,25 +10,12 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    env_file:
+      - .env
     ports:
       - "${API_HOST_PORT:-18000}:8000"
     environment:
-      SECRET_KEY: ${SECRET_KEY:-docker-dev-secret-change-in-production}
-      DEBUG: ${DEBUG:-False}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
-      CORS_ALLOW_ALL_ORIGINS: ${CORS_ALLOW_ALL_ORIGINS:-False}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       SQLITE_PATH: /app/data/db.sqlite3
-      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
-      EMAIL_PORT: ${EMAIL_PORT:-587}
-      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
-      EMAIL_USE_SSL: ${EMAIL_USE_SSL:-False}
-      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
-      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
-      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
-      LEAVE_APPROVAL_NOTIFY_EMAIL: ${LEAVE_APPROVAL_NOTIFY_EMAIL:-True}
-      LEAVE_APPLY_NOTIFY_ADMIN_EMAIL: ${LEAVE_APPLY_NOTIFY_ADMIN_EMAIL:-True}
-      LEAVE_ADMIN_EMAIL: ${LEAVE_ADMIN_EMAIL:-}
     volumes:
       - api_data:/app/data
       - api_media:/app/media
