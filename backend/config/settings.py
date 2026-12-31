@@ -173,6 +173,8 @@ LEAVE_ADMIN_EMAIL = config(
     'LEAVE_ADMIN_EMAIL', default=EMAIL_HOST_USER or 'learnmore2016015@gmail.com'
 )
 PASSWORD_RESET_APP_SCHEME = config('PASSWORD_RESET_APP_SCHEME', default='smartattend')
+# Public API base for clickable http reset links in email (e.g. http://3.110.237.56:18000)
+PASSWORD_RESET_WEB_BASE = config('PASSWORD_RESET_WEB_BASE', default='').rstrip('/')
 
 # Leave balances & mobile holiday pickers use calendar year (today.year).
 # While testing in 2026, keep next year off so 2026/2027 counts don't mix.

@@ -177,22 +177,17 @@ class ResetPasswordView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = ResetPasswordSerializer(data=request.data)
-        if not serializer.is_valid():
-            return error_response(message='Validation failed', details=serializer.errors)
+        from .password_reset_service import reset_password_with_token
 
-        try:
-            uid = force_str(urlsafe_base64_decode(serializer.validated_data['uid']))
-            user = User.objects.get(pk=uid)
-        except (User.DoesNotExist, ValueError, TypeError, OverflowError):
-            return error_response(message='Invalid reset link', error_code='INVALID_UID')
-
-        token = serializer.validated_data['token']
-        if not default_token_generator.check_token(user, token):
-            return error_response(message='Invalid or expired token', error_code='INVALID_TOKEN')
-
-        user.set_password(serializer.validated_data['new_password'])
-        if user.username != user.email:
-            user.username = user.email
-        user.save()
+        data = request.data
+        ok, err = reset_password_with_token(
+            uid=data.get('uid', ''),
+            token=data.get('token', ''),
+            new_password=data.get('new_password', ''),
+            confirm_password=data.get('confirm_password', ''),
+        )
+        if not ok:
+            if 'expired' in (err or '').lower() or 'invalid' in (err or '').lower():
+                return error_response(message=err, error_code='INVALID_TOKEN')
+            return error_response(message=err or 'Validation failed')
         return success_response(message='Password reset successfully')
