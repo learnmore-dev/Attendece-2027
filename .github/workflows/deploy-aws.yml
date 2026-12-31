@@ -24,6 +24,14 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate secrets
+        run: |
+          missing=0
+          [ -z "${{ secrets.SSH_HOST }}" ] && echo "::error::SSH_HOST secret is missing or empty" && missing=1
+          [ -z "${{ secrets.SSH_USER }}" ] && echo "::error::SSH_USER secret is missing or empty" && missing=1
+          [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ] && echo "::error::SSH_PRIVATE_KEY secret is missing or empty" && missing=1
+          exit "$missing"
+
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.2
         with:
@@ -31,12 +39,20 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT != '' && secrets.SSH_PORT || '22' }}
+          timeout: 60s
           script_stop: true
           command_timeout: 45m
           script: |
+            set -e
             export DEPLOY_PATH="${{ secrets.DEPLOY_PATH }}"
             if [ -z "$DEPLOY_PATH" ]; then
               export DEPLOY_PATH="$HOME/attendence"
+            fi
+            echo "SSH OK — user=$(whoami) host=$(hostname)"
+            if [ ! -d "$DEPLOY_PATH" ]; then
+              echo "DEPLOY_PATH does not exist: $DEPLOY_PATH"
+              echo "Use full path, e.g. /home/ubuntu/attendence (not ~)"
+              exit 1
             fi
             cd "$DEPLOY_PATH"
             bash scripts/ci-deploy-aws.sh
