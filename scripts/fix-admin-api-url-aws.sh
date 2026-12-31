@@ -47,11 +47,15 @@ set_kv "CORS_ALLOWED_ORIGINS" "${ADMIN_URL},${API_URL}"
 echo "=== .env ==="
 grep -E '^(VITE_API_URL|API_HOST_PORT|ADMIN_HOST_PORT|ALLOWED_HOSTS|CORS_ALLOWED_ORIGINS)=' .env
 
-echo "=== Rebuild admin (VITE_API_URL baked in) ==="
+echo "=== Rebuild admin (once — runtime-config.js reads VITE_API_URL on start) ==="
 docker compose -f docker-compose.aws.yml build --no-cache admin
 
 echo "=== Restart api + admin ==="
-docker compose -f docker-compose.aws.yml up -d api admin
+docker compose -f docker-compose.aws.yml up -d --force-recreate api admin
+
+echo "=== runtime-config.js ==="
+curl -sf "http://127.0.0.1:${ADMIN_PORT}/runtime-config.js" || true
+echo ""
 docker compose -f docker-compose.aws.yml ps
 
 echo "=== Health ==="

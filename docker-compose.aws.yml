@@ -27,6 +27,8 @@ services:
       dockerfile: admin-web/Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:18000}
+    env_file:
+      - .env
     ports:
       - "${ADMIN_HOST_PORT:-18080}:80"
     depends_on:
