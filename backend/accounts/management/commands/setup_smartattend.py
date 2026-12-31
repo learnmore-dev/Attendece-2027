@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from django.core.management.base import BaseCommand
 from django.contrib.auth import get_user_model
 
@@ -29,38 +27,52 @@ class Command(BaseCommand):
 
         seeds = [
             dict(
-                code='WEEK_OFF', name='Week Off', is_paid=True, is_mandatory=True,
-                monthly_allocation_full=Decimal('4.0'), monthly_allocation_intern=Decimal('4.0'),
-                monthly_cap=Decimal('4.0'), applicable_to_intern=True, applicable_to_full_time=True,
-                sort_order=1,
+                code='WEEK_OFF',
+                name='Week Off',
+                is_paid=True,
+                employee_can_apply=True,
+                applicable_to_intern=True,
+                applicable_to_full_time=True,
             ),
             dict(
-                code='CL', name='Casual Leave', is_paid=True, is_mandatory=False,
-                monthly_allocation_full=Decimal('1.0'), monthly_allocation_intern=None,
-                monthly_cap=Decimal('1.0'),
-                applicable_to_intern=False, applicable_to_full_time=True,
-                sort_order=2,
+                code='CL',
+                name='Casual Leave',
+                is_paid=True,
+                employee_can_apply=True,
+                applicable_to_intern=False,
+                applicable_to_full_time=True,
             ),
             dict(
-                code='MANDATORY_HOLIDAY', name='Mandatory Holiday', is_paid=True,
-                employee_can_apply=True, applicable_to_intern=True, applicable_to_full_time=True,
-                sort_order=3,
+                code='MANDATORY_HOLIDAY',
+                name='Mandatory Holiday',
+                is_paid=True,
+                employee_can_apply=True,
+                applicable_to_intern=True,
+                applicable_to_full_time=True,
             ),
             dict(
-                code='PAID', name='Paid Leave', is_paid=True, is_mandatory=True,
+                code='OPTIONAL_HOLIDAY',
+                name='Optional Holiday',
+                is_paid=True,
+                employee_can_apply=True,
+                applicable_to_intern=True,
+                applicable_to_full_time=True,
+            ),
+            dict(
+                code='PAID',
+                name='Paid Leave',
+                is_paid=True,
                 employee_can_apply=False,
-                monthly_allocation_full=Decimal('2.0'), monthly_allocation_intern=Decimal('2.0'),
-                applicable_to_intern=True, applicable_to_full_time=True,
-                sort_order=5,
+                applicable_to_intern=True,
+                applicable_to_full_time=True,
             ),
             dict(
-                code='LOP', name='Loss of Pay', is_paid=False, employee_can_apply=False,
-                sort_order=90,
-            ),
-            dict(
-                code='OPTIONAL_HOLIDAY', name='Optional Holiday', is_paid=True,
-                employee_can_apply=True, applicable_to_intern=True, applicable_to_full_time=True,
-                sort_order=4,
+                code='LOP',
+                name='Loss of Pay',
+                is_paid=False,
+                employee_can_apply=True,
+                applicable_to_intern=True,
+                applicable_to_full_time=True,
             ),
         ]
         for row in seeds:
