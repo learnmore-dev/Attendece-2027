@@ -162,3 +162,38 @@ sudo certbot --nginx -d attend.example.com -d api.attend.example.com
 ```
 
 4. Rebuild admin with HTTPS API URL, update CORS/ALLOWED_HOSTS in `.env`, then `docker compose -f docker-compose.aws.yml build admin && docker compose -f docker-compose.aws.yml up -d`.
+
+## GitHub Actions — auto deploy on push
+
+Workflow: `.github/workflows/deploy-aws.yml` (branch `main`).
+
+### One-time: EC2
+
+```bash
+# If not cloned yet
+cd ~
+git clone git@github.com:learnmore-dev/Attendece-2027.git attendence
+cd attendence
+bash scripts/deploy-aws.sh
+```
+
+Private repo: add a **read-only deploy key** (Repo → Settings → Deploy keys). On the server:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/github_attendence_deploy -N ""
+cat ~/.ssh/github_attendence_deploy.pub   # paste into GitHub Deploy keys
+git remote set-url origin git@github.com:learnmore-dev/Attendece-2027.git
+```
+
+Test: `git pull origin main`.
+
+### One-time: GitHub secrets
+
+| Secret | Value |
+|--------|--------|
+| `SSH_HOST` | EC2 public IP |
+| `SSH_USER` | `ubuntu` |
+| `SSH_PRIVATE_KEY` | Full `.pem` file content |
+| `DEPLOY_PATH` | Optional: `/home/ubuntu/attendence` |
+
+After secrets are set, every `git push origin main` runs `scripts/ci-deploy-aws.sh` on the server (pull + Docker rebuild + health check). Manual run: Actions → **Deploy AWS** → **Run workflow**.

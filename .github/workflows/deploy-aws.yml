@@ -1,0 +1,42 @@
+# Deploy SmartAttend to AWS EC2 on every push to main.
+#
+# One-time setup:
+#   1) Server: clone repo to ~/attendence, run bash scripts/deploy-aws.sh (creates .env).
+#   2) Server: git remote via SSH deploy key (read-only) for private repo pulls.
+#   3) GitHub repo → Settings → Secrets and variables → Actions:
+#        SSH_HOST     = EC2 public IP (e.g. 3.110.237.56)
+#        SSH_USER     = ubuntu
+#        SSH_PRIVATE_KEY = contents of your .pem file (full key including BEGIN/END lines)
+#        DEPLOY_PATH  = optional, default /home/ubuntu/attendence
+#
+name: Deploy AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT != '' && secrets.SSH_PORT || '22' }}
+          script_stop: true
+          command_timeout: 45m
+          script: |
+            export DEPLOY_PATH="${{ secrets.DEPLOY_PATH }}"
+            if [ -z "$DEPLOY_PATH" ]; then
+              export DEPLOY_PATH="$HOME/attendence"
+            fi
+            cd "$DEPLOY_PATH"
+            bash scripts/ci-deploy-aws.sh
