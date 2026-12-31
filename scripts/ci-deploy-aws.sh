@@ -27,7 +27,15 @@ echo "=== Deploy SmartAttend @ $ROOT (API :$API_PORT) ==="
 git fetch origin main
 git reset --hard origin/main
 
-docker compose -f docker-compose.aws.yml build api admin
+compose_build() {
+  docker compose -f docker-compose.aws.yml build "$@"
+}
+
+if ! compose_build api admin; then
+  echo "Build failed with BuildKit — retrying legacy builder..."
+  DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 compose_build api admin
+fi
+
 docker compose -f docker-compose.aws.yml up -d api admin
 docker compose -f docker-compose.aws.yml ps
 

@@ -47,8 +47,12 @@ set_kv "CORS_ALLOWED_ORIGINS" "${ADMIN_URL},${API_URL}"
 echo "=== .env ==="
 grep -E '^(VITE_API_URL|API_HOST_PORT|ADMIN_HOST_PORT|ALLOWED_HOSTS|CORS_ALLOWED_ORIGINS)=' .env
 
-echo "=== Rebuild admin (once — runtime-config.js reads VITE_API_URL on start) ==="
-docker compose -f docker-compose.aws.yml build --no-cache admin
+echo "=== Rebuild admin (nginx /api proxy + JS fix) ==="
+if ! docker compose -f docker-compose.aws.yml build --no-cache admin; then
+  echo "Retrying admin build without BuildKit..."
+  DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 \
+    docker compose -f docker-compose.aws.yml build --no-cache admin
+fi
 
 echo "=== Restart api + admin ==="
 docker compose -f docker-compose.aws.yml up -d --force-recreate api admin
