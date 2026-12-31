@@ -38,9 +38,15 @@ def send_password_reset_email(user, uid, token):
     body = (
         f'Hi {name},\n\n'
         f'We received a request to reset your SmartAttend password.\n\n'
-        f'Open this link on your phone (with SmartAttend installed):\n{link}\n\n'
-        f'If the link does not open the app, open SmartAttend → Forgot password was already done; '
-        f'contact admin if you need help.\n\n'
+        f'On your phone (with SmartAttend installed), tap or copy this link:\n{link}\n\n'
+        f'If the link does not open the app:\n'
+        f'1. Open SmartAttend → Login → "Set password from email"\n'
+        f'2. Enter these values from this email:\n'
+        f'   UID: {uid}\n'
+        f'   Token: {token}\n'
+        f'3. Choose your new password and save.\n\n'
+        f'Links only work on the phone with the SmartAttend app installed '
+        f'(not on laptop/desktop Gmail).\n\n'
         f'If you did not request this, ignore this email.\n\n'
         f'— Learnmore Technologies / SmartAttend'
     )

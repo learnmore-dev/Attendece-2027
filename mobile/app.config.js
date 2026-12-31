@@ -5,12 +5,13 @@ module.exports = ({ config }) => {
 
   return {
     ...base,
+    owner: base.owner || 'altaf2016s-team',
     extra: {
       ...base.extra,
       apiUrl,
-      eas: base.extra?.eas?.projectId
-        ? { projectId: base.extra.eas.projectId }
-        : undefined,
+      eas: {
+        projectId: base.extra?.eas?.projectId || '',
+      },
     },
   };
 };

@@ -2,11 +2,11 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from '../store/AuthContext';
 import { colors } from '../constants/theme';
+import { usePasswordResetDeepLink } from '../hooks/usePasswordResetDeepLink';
 
-export default function RootLayout() {
+function RootNavigator() {
+  usePasswordResetDeepLink();
   return (
-    <AuthProvider>
-      <StatusBar style="dark" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.card },
@@ -19,6 +19,14 @@ export default function RootLayout() {
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(app)" options={{ headerShown: false }} />
       </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <AuthProvider>
+      <StatusBar style="dark" />
+      <RootNavigator />
     </AuthProvider>
   );
 }

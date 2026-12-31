@@ -24,7 +24,7 @@ import {
   getMyLeaves,
 } from '../../services/leaves';
 
-const LT_LOGO = require('../../assets/lt-logo.png');
+const LT_LOGO = require('../../assets/lt-logo.jpg');
 const RED = '#C90000';
 const NAVY = '#1E3A5F';
 

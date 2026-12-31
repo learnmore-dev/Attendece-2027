@@ -58,7 +58,7 @@ export default function ResetPasswordScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Naya password</Text>
+      <Text style={styles.title}>New password</Text>
       {email ? <Text style={styles.emailLine}>Account: {email}</Text> : null}
       <Text style={styles.help}>
         {fromLink

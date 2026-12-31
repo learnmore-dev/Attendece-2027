@@ -16,7 +16,7 @@ import { colors } from '../../constants/theme';
 import { fetchProfile } from '../../services/auth';
 import { useAuth } from '../../store/AuthContext';
 
-const LT_LOGO = require('../../assets/lt-logo.png');
+const LT_LOGO = require('../../assets/lt-logo.jpg');
 
 function formatDate(ymd) {
   if (!ymd) return '—';

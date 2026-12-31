@@ -37,7 +37,7 @@ import {
 import { useAuth } from '../../store/AuthContext';
 import { colors } from '../../constants/theme';
 
-const LT_LOGO = require('../../assets/lt-logo.png');
+const LT_LOGO = require('../../assets/lt-logo.jpg');
 
 function shortPlace(text) {
   if (!text) return '';

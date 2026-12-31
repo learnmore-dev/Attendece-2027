@@ -20,11 +20,19 @@ if (-not (Test-Path "node_modules")) {
   npm ci --no-audit --no-fund
 }
 
-npx --yes eas-cli@latest whoami 2>$null
+eas whoami 2>$null
 if ($LASTEXITCODE -ne 0) {
+  Write-Host "Run first:  eas login"
+  exit 1
+}
+
+$appJson = Get-Content "app.json" -Raw | ConvertFrom-Json
+$projectId = $appJson.expo.extra.eas.projectId
+if (-not $projectId) {
   Write-Host ""
-  Write-Host "Run first:  npx eas-cli login"
-  Write-Host "Then:       npx eas-cli init   (links project — once)"
+  Write-Host "Link Expo project once (team smartattend on expo.dev):"
+  Write-Host "  expo.dev -> smartattend -> Project settings -> copy Project ID"
+  Write-Host "  eas init --id YOUR-PROJECT-UUID --force --non-interactive"
   exit 1
 }
 

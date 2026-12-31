@@ -226,6 +226,11 @@ export default function LoginScreen() {
                   </Pressable>
                 </Link>
               </View>
+              <Link href="/(auth)/reset-password" asChild>
+                <Pressable style={styles.resetCodeRow}>
+                  <Text style={styles.resetCodeText}>Set password from email</Text>
+                </Pressable>
+              </Link>
 
               <Pressable
                 style={[styles.loginButton, loading && styles.loginButtonDisabled]}
@@ -438,6 +443,8 @@ const styles = StyleSheet.create({
   rememberRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rememberText: { fontSize: 13, color: '#4B5563', fontWeight: '600' },
   forgotText: { fontSize: 13, color: RED, fontWeight: '700' },
+  resetCodeRow: { alignItems: 'center', marginTop: 10, marginBottom: 4 },
+  resetCodeText: { fontSize: 13, color: '#555', fontWeight: '600', textDecorationLine: 'underline' },
   loginButton: {
     height: 56,
     backgroundColor: RED,

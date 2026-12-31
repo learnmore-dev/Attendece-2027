@@ -2,6 +2,7 @@
   "expo": {
     "name": "SmartAttend",
     "slug": "smartattend",
+    "owner": "altaf2016s-team",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -18,12 +19,24 @@
       "bundleIdentifier": "com.smartattend.app"
     },
     "android": {
-      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.smartattend.app"
+      "package": "com.smartattend.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "smartattend",
+              "host": "reset-password"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -40,6 +53,15 @@
           "locationWhenInUsePermission": "SmartAttend needs your location when you check in or out so admin can see where attendance was marked."
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "expo-font",
       "@react-native-community/datetimepicker",
       [
         "expo-local-authentication",
@@ -57,14 +79,17 @@
       "typedRoutes": false
     },
     "extra": {
-      "apiUrl": "",
+      "apiUrl": "http://3.110.237.56:18000",
       "adminWebUrl": "",
       "devLanHost": "",
       "eas": {
-        "projectId": ""
+        "projectId": "c6ed726b-6d66-484b-b960-497c6c3aa602"
       },
       "router": {
-        "origin": false
+        "origin": false,
+        "asyncRoutes": {
+          "web": true
+        }
       }
     }
   }
