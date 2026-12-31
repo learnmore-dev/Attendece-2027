@@ -76,3 +76,89 @@ docker compose build --no-cache api   # only after dependency changes
 ## Data
 
 SQLite and uploads live in Docker volumes `api_db` and `api_media` — survive container restarts.
+
+## Nginx + Gunicorn (production)
+
+| Piece | Where | Role |
+|-------|--------|------|
+| **Nginx** | `admin` container (`docker/nginx-admin.conf`) | Serves built React admin on port 80 → host `8080` / `18080` |
+| **Gunicorn** | `api` container (`docker/backend-entrypoint.sh`) | Runs Django WSGI on `0.0.0.0:8000` → host `8000` / `18000` |
+
+Local dev with auto-reload inside Docker (optional):
+
+```env
+DEV_RUNSERVER=1
+```
+
+AWS / server (default — Gunicorn, no env needed):
+
+```bash
+cd ~/attendence
+git pull origin main
+docker compose -f docker-compose.aws.yml build api admin
+docker compose -f docker-compose.aws.yml up -d
+docker compose -f docker-compose.aws.yml logs -f api   # expect "Booting worker" from gunicorn
+curl -s http://127.0.0.1:18000/api/health/
+```
+
+Optional Gunicorn tuning in `.env`:
+
+```env
+GUNICORN_WORKERS=2
+GUNICORN_THREADS=2
+GUNICORN_TIMEOUT=120
+```
+
+### Optional: host Nginx + HTTPS (EC2)
+
+Use this only when you have a **domain** and want **443**; keep SmartAttend on **18000/18080** so other apps on `8000` are untouched.
+
+1. Install on Ubuntu:
+
+```bash
+sudo apt update && sudo apt install -y nginx certbot python3-certbot-nginx
+```
+
+2. Example site `/etc/nginx/sites-available/smartattend` (replace `attend.example.com`):
+
+```nginx
+server {
+    listen 80;
+    server_name attend.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:18080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 80;
+    server_name api.attend.example.com;
+
+    client_max_body_size 20M;
+
+    location / {
+        proxy_pass http://127.0.0.1:18000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+3. Enable and TLS:
+
+```bash
+sudo ln -sf /etc/nginx/sites-available/smartattend /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d attend.example.com -d api.attend.example.com
+```
+
+4. Rebuild admin with HTTPS API URL, update CORS/ALLOWED_HOSTS in `.env`, then `docker compose -f docker-compose.aws.yml build admin && docker compose -f docker-compose.aws.yml up -d`.
