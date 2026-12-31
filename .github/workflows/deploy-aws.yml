@@ -40,19 +40,27 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT != '' && secrets.SSH_PORT || '22' }}
           timeout: 60s
-          script_stop: true
           command_timeout: 45m
           script: |
             set -e
-            export DEPLOY_PATH="${{ secrets.DEPLOY_PATH }}"
-            if [ -z "$DEPLOY_PATH" ]; then
-              export DEPLOY_PATH="$HOME/attendence"
-            fi
             echo "SSH OK — user=$(whoami) host=$(hostname)"
+            RAW_PATH="${{ secrets.DEPLOY_PATH }}"
+            if [ -z "$RAW_PATH" ]; then
+              export DEPLOY_PATH="$HOME/attendence"
+            elif [ "${RAW_PATH#\~/}" != "$RAW_PATH" ]; then
+              export DEPLOY_PATH="$HOME/${RAW_PATH#\~/}"
+            else
+              export DEPLOY_PATH="$RAW_PATH"
+            fi
             if [ ! -d "$DEPLOY_PATH" ]; then
-              echo "DEPLOY_PATH does not exist: $DEPLOY_PATH"
-              echo "Use full path, e.g. /home/ubuntu/attendence (not ~)"
-              exit 1
+              echo "DEPLOY_PATH not found: $DEPLOY_PATH"
+              if [ -d "$HOME/attendence" ]; then
+                export DEPLOY_PATH="$HOME/attendence"
+                echo "Using fallback: $DEPLOY_PATH"
+              else
+                echo "Set GitHub secret DEPLOY_PATH to /home/ubuntu/attendence (no ~, no quotes)"
+                exit 1
+              fi
             fi
             cd "$DEPLOY_PATH"
             git fetch origin main
