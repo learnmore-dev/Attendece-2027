@@ -55,4 +55,11 @@ jobs:
               exit 1
             fi
             cd "$DEPLOY_PATH"
+            git fetch origin main
+            git reset --hard origin/main
+            if [ ! -f scripts/ci-deploy-aws.sh ]; then
+              echo "Missing scripts/ci-deploy-aws.sh after git pull — fix git remote (deploy key or public HTTPS)."
+              exit 1
+            fi
+            export DEPLOY_PATH
             bash scripts/ci-deploy-aws.sh

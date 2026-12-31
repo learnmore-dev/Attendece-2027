@@ -12,7 +12,7 @@ if [ ! -f docker-compose.aws.yml ]; then
 fi
 
 if [ ! -f .env ]; then
-  echo "Missing .env. Run once on the server: bash scripts/deploy-aws.sh"
+  echo "Missing .env. On server create it (see docker/env.aws.example) or run: bash scripts/deploy-aws.sh"
   exit 1
 fi
 
