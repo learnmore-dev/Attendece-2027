@@ -1,15 +1,17 @@
+# Host ports: set API_HOST_PORT / ADMIN_HOST_PORT in root .env (see docker/.env.example)
 services:
   api:
     build:
       context: .
       dockerfile: backend/Dockerfile
     ports:
-      - "8000:8000"
+      - "${API_HOST_PORT:-8000}:8000"
     environment:
-      SECRET_KEY: docker-dev-secret-change-in-production
-      DEBUG: "True"
-      ALLOWED_HOSTS: localhost,127.0.0.1,0.0.0.0,api,host.docker.internal
-      CORS_ALLOW_ALL_ORIGINS: "True"
+      SECRET_KEY: ${SECRET_KEY:-docker-dev-secret-change-in-production}
+      DEBUG: ${DEBUG:-True}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0,api,host.docker.internal}
+      CORS_ALLOW_ALL_ORIGINS: ${CORS_ALLOW_ALL_ORIGINS:-True}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       SQLITE_PATH: /app/data/db.sqlite3
     volumes:
       - api_data:/app/data
@@ -21,9 +23,9 @@ services:
       context: .
       dockerfile: admin-web/Dockerfile
       args:
-        VITE_API_URL: http://127.0.0.1:8000
+        VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:8000}
     ports:
-      - "8080:80"
+      - "${ADMIN_HOST_PORT:-8080}:80"
     depends_on:
       - api
     restart: unless-stopped

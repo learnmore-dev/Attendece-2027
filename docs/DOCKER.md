@@ -18,10 +18,36 @@ This bakes Python + npm deps into `api`, `admin`, and `mobile` images.
 docker compose up -d api admin
 ```
 
-| Service | URL |
-|---------|-----|
+| Service | Default URL |
+|---------|-------------|
 | API | http://127.0.0.1:8000 |
 | Admin UI | http://127.0.0.1:8080 |
+
+### Custom host ports (server pe 8000/8080 busy ho)
+
+1. Copy `docker/.env.example` → `.env` in project root.
+2. On the server, find free ports:
+
+```bash
+bash docker/find-free-ports.sh
+```
+
+3. Example `.env` (API **18000**, admin **18080**):
+
+```env
+API_HOST_PORT=18000
+ADMIN_HOST_PORT=18080
+VITE_API_URL=http://YOUR_SERVER_IP:18000
+```
+
+4. Rebuild admin (API URL is baked at build time):
+
+```bash
+docker compose build --build-arg VITE_API_URL="$VITE_API_URL" admin api
+docker compose up -d api admin
+```
+
+Open admin at `http://YOUR_SERVER_IP:18080`. Set Django `CORS_ALLOWED_ORIGINS` to include that admin URL.
 
 Admin login: `admin@smartattend.local` / `Admin@12345`
 
