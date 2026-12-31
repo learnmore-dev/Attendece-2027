@@ -28,15 +28,11 @@ def _upsert_year(mandatory_rows, optional_rows, *, year_label, apply_mandatory_a
         d = _parse(d_str)
         holiday, _ = Holiday.objects.update_or_create(
             date=d,
+            category=Holiday.CATEGORY_MANDATORY,
             defaults={
                 'name': name,
-                'category': Holiday.CATEGORY_MANDATORY,
-                'leave_type': None,
-                'optional_entitlement': 0,
                 'description': f'Learnmore {year_label} mandatory holiday',
                 'is_active': True,
-                'applicable_to_intern': True,
-                'applicable_to_full_time': True,
             },
         )
         if apply_mandatory_attendance:
@@ -46,15 +42,11 @@ def _upsert_year(mandatory_rows, optional_rows, *, year_label, apply_mandatory_a
         d = _parse(d_str)
         Holiday.objects.update_or_create(
             date=d,
+            category=Holiday.CATEGORY_OPTIONAL,
             defaults={
                 'name': name,
-                'category': Holiday.CATEGORY_OPTIONAL,
-                'leave_type': None,
-                'optional_entitlement': OPTIONAL_ENTITLEMENT_PER_YEAR,
                 'description': 'Optional festival — pick any 5/year, max 2 per quarter',
                 'is_active': True,
-                'applicable_to_intern': True,
-                'applicable_to_full_time': True,
             },
         )
 

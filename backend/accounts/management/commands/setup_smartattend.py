@@ -100,15 +100,22 @@ class Command(BaseCommand):
         else:
             self.stdout.write(self.style.WARNING(f'Admin already exists: {email}'))
 
-        from holidays.seed import seed_learnmore_holidays
+        try:
+            from holidays.seed import seed_learnmore_holidays
 
-        stats = seed_learnmore_holidays(apply_mandatory_attendance=False)
-        self.stdout.write(
-            self.style.SUCCESS(
-                f'Holidays {stats["years"]}: {stats["mandatory"]} mandatory, {stats["optional"]} optional '
-                f'(pick any {stats["optional_entitlement"]}/year, max 2/quarter).'
+            stats = seed_learnmore_holidays(apply_mandatory_attendance=False)
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f'Holidays {stats["years"]}: {stats["mandatory"]} mandatory, {stats["optional"]} optional '
+                    f'(pick any {stats["optional_entitlement"]}/year, max 2/quarter).'
+                )
             )
-        )
+        except Exception as exc:
+            self.stdout.write(
+                self.style.WARNING(
+                    f'Holiday seed skipped (API will still start): {exc}'
+                )
+            )
 
         self.stdout.write(
             self.style.NOTICE(
