@@ -7,7 +7,8 @@
     "dev": "expo start --clear --port 8081 --offline",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "build:apk": "eas build --platform android --profile preview"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",

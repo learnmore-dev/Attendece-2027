@@ -60,6 +60,9 @@
       "apiUrl": "",
       "adminWebUrl": "",
       "devLanHost": "",
+      "eas": {
+        "projectId": ""
+      },
       "router": {
         "origin": false
       }
