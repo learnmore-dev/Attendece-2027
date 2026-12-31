@@ -4,6 +4,8 @@
  */
 export function resolveApiBase() {
   const fromEnv = import.meta.env.VITE_API_URL?.replace(/\/$/, '');
+  // Production Docker build sets VITE_API_URL (e.g. :18000 on AWS). Must win over LAN :8000 guess.
+  if (fromEnv) return fromEnv;
 
   if (typeof window !== 'undefined') {
     const { hostname, protocol } = window.location;
@@ -11,8 +13,6 @@ export function resolveApiBase() {
       return `${protocol}//${hostname}:8000`;
     }
   }
-
-  if (fromEnv) return fromEnv;
   if (typeof window !== 'undefined') {
     const { hostname, protocol } = window.location;
     const host = hostname || '127.0.0.1';

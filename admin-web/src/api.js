@@ -14,7 +14,7 @@ api.interceptors.request.use((config) => {
 
 function errMessage(err) {
   if (!err?.response) {
-    return `Cannot reach backend (${baseURL}). Start Django: runserver 0.0.0.0:8000`;
+    return `Cannot reach backend (${baseURL}). Check API is running and VITE_API_URL matches your server port.`;
   }
   const body = err?.response?.data;
   if (body?.details && typeof body.details === 'object') {
