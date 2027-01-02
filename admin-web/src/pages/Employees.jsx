@@ -13,6 +13,7 @@ function payloadFromForm(form) {
     last_name: form.last_name?.trim(),
     email: form.email?.trim(),
     employment_type: form.employment_type || 'FULL_TIME',
+    work_from_home: !!form.work_from_home,
     mobile: form.mobile?.trim() || '',
     department: form.department?.trim() || '',
     designation: form.designation?.trim() || '',
@@ -33,6 +34,7 @@ const BLANK = {
   designation: '',
   joining_date: '',
   employment_type: 'FULL_TIME',
+  work_from_home: false,
 };
 
 function Field({ label, required, hint, children, className = '' }) {
@@ -165,13 +167,14 @@ export default function Employees() {
               <th>Type</th>
               <th>Department</th>
               <th>Active</th>
+              <th>WFH</th>
               <th aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="table-empty">
+                <td colSpan={8} className="table-empty">
                   No employees yet. Use &quot;Add employee&quot; to create the first user.
                 </td>
               </tr>
@@ -188,6 +191,11 @@ export default function Employees() {
                   <td>
                     <span style={{ color: r.is_active ? '#047857' : '#b91c1c', fontWeight: 600 }}>
                       {r.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td>
+                    <span style={{ fontWeight: 600, color: r.work_from_home ? '#0369a1' : '#6b7280' }}>
+                      {r.work_from_home ? 'Yes' : 'No'}
                     </span>
                   </td>
                   <td className="table-actions">
@@ -329,6 +337,21 @@ export default function Employees() {
                   value={form.joining_date || ''}
                   onChange={(e) => setForm({ ...form, joining_date: e.target.value })}
                 />
+              </Field>
+
+              <Field
+                label="Work from home"
+                hint="When enabled, this employee can sign in and check in/out from any location. GPS is still recorded."
+                className="employee-form-span-2"
+              >
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!form.work_from_home}
+                    onChange={(e) => setForm({ ...form, work_from_home: e.target.checked })}
+                  />
+                  <span>Allow remote attendance (WFH)</span>
+                </label>
               </Field>
 
               <p className="employee-form-section">Account</p>

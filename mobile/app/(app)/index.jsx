@@ -30,7 +30,7 @@ import {
 } from '../../utils/timeFormat';
 import { getApiErrorMessage } from '../../services/api';
 import {
-  getCheckInLocationOptional,
+  getAttendanceLocation,
   formatCoords,
   openMaps,
 } from '../../services/location';
@@ -180,50 +180,56 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
+  const workFromHome = !!(profile?.work_from_home ?? user?.profile?.work_from_home);
+
+  const applyLocationHint = (location, prefix = '📍') => {
+    if (!location) {
+      setLocationHint('Checked in without GPS fix — allow Expo Go location and try again later.');
+      return;
+    }
+    setLocationHint(
+      location.address
+        ? `${prefix} ${location.address}${location.accuracy_m != null ? ` · ±${Math.round(location.accuracy_m)}m` : ''}`
+        : `${prefix} GPS ${formatCoords(location.latitude, location.longitude)}`
+    );
+  };
+
   const runCheckIn = async () => {
     setActionLoading(true);
-    setLocationHint('Getting exact GPS location…');
+    setLocationHint('Getting GPS (may take 10–20 sec)…');
+    setError('');
     try {
-      const location = await getCheckInLocationOptional();
-      setLocationHint(
-        location?.address
-          ? `📍 ${location.address}${location.accuracy_m != null ? ` · ±${Math.round(location.accuracy_m)}m` : ''}`
-          : location
-            ? `GPS ${formatCoords(location.latitude, location.longitude)}`
-            : 'No GPS fix — check-in will still save (turn on Location for address)'
-      );
+      const location = await getAttendanceLocation({ workFromHome });
+      applyLocationHint(location);
       const record = await checkIn({ location: location || null });
       setToday(record);
       await load();
     } catch (e) {
-      setError(getApiErrorMessage(e) || 'Check-in failed');
+      setError(e.message || getApiErrorMessage(e) || 'Check-in failed');
       setLocationHint('');
     } finally {
       setActionLoading(false);
       setConfirm(null);
-      setTimeout(() => setLocationHint(''), 5000);
+      setTimeout(() => setLocationHint(''), 8000);
     }
   };
 
   const runCheckOut = async () => {
     setActionLoading(true);
-    setLocationHint('Getting checkout GPS location…');
+    setLocationHint('Getting checkout GPS…');
+    setError('');
     try {
-      const location = await getCheckInLocationOptional();
-      if (location?.address) {
-        setLocationHint(
-          `📍 Checkout: ${location.address}${location.accuracy_m != null ? ` · ±${Math.round(location.accuracy_m)}m` : ''}`
-        );
-      }
-      const record = await checkOut({ location });
+      const location = await getAttendanceLocation({ workFromHome });
+      applyLocationHint(location, '📍 Checkout:');
+      const record = await checkOut({ location: location || null });
       setToday(record);
       await load();
     } catch (e) {
-      setError(getApiErrorMessage(e) || 'Check-out failed');
+      setError(e.message || getApiErrorMessage(e) || 'Check-out failed');
     } finally {
       setActionLoading(false);
       setConfirm(null);
-      setTimeout(() => setLocationHint(''), 4000);
+      setTimeout(() => setLocationHint(''), 8000);
     }
   };
 

@@ -8,7 +8,7 @@
     "icon": "./assets/icon.png",
     "scheme": "smartattend",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -38,9 +38,10 @@
         }
       ]
     },
+    "platforms": ["ios", "android"],
     "web": {
       "bundler": "metro",
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
@@ -66,7 +67,8 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow SmartAttend to use Face ID for quick sign-in."
+          "faceIDPermission": "Allow SmartAttend to use Face ID for quick sign-in.",
+          "androidBiometricPermission": "Allow SmartAttend to use your fingerprint for quick sign-in."
         }
       ]
     ],
@@ -79,17 +81,14 @@
       "typedRoutes": false
     },
     "extra": {
-      "apiUrl": "http://3.110.237.56:18000",
+      "apiUrl": "",
       "adminWebUrl": "",
-      "devLanHost": "",
+      "devLanHost": "192.168.1.12",
       "eas": {
         "projectId": "c6ed726b-6d66-484b-b960-497c6c3aa602"
       },
       "router": {
-        "origin": false,
-        "asyncRoutes": {
-          "web": true
-        }
+        "origin": false
       }
     }
   }

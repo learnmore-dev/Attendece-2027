@@ -15,6 +15,7 @@ from .models import AttendanceSettings
 from .services import process_check_in, process_check_out
 from .status_messages import explain_attendance_status, format_duration_label
 from utils.response import success_response, error_response
+from utils.geofence import location_allowed_for_employee
 
 
 def get_employee(request):
@@ -41,6 +42,13 @@ class CheckInView(APIView):
                 details=serializer.errors,
             )
         data = serializer.validated_data
+        geo = location_allowed_for_employee(
+            employee, data.get('latitude'), data.get('longitude')
+        )
+        if geo:
+            msg, code = geo
+            return error_response(message=msg, error_code=code, status_code=status.HTTP_403_FORBIDDEN)
+
         record, error = process_check_in(
             employee,
             notes=data.get('notes', ''),
@@ -76,6 +84,12 @@ class CheckOutView(APIView):
                 details=serializer.errors,
             )
         data = serializer.validated_data
+        geo = location_allowed_for_employee(
+            employee, data.get('latitude'), data.get('longitude')
+        )
+        if geo:
+            msg, code = geo
+            return error_response(message=msg, error_code=code, status_code=status.HTTP_403_FORBIDDEN)
 
         record, error = process_check_out(
             employee,

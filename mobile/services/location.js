@@ -1,5 +1,27 @@
 import * as Location from 'expo-location';
+import Constants from 'expo-constants';
 import { Linking, Platform } from 'react-native';
+
+/** Expo Go loads this project inside the Expo Go app — Android permissions are under Expo Go, not SmartAttend. */
+export function locationSettingsHint() {
+  const isExpoGo = Constants.appOwnership === 'expo';
+  if (Platform.OS === 'android') {
+    return isExpoGo
+      ? 'Settings → Apps → Expo Go → Permissions → Location → Allow (while using the app).'
+      : 'Settings → Apps → SmartAttend → Permissions → Location → Allow.';
+  }
+  return isExpoGo
+    ? 'Settings → Expo Go → Location → While Using the App.'
+    : 'Settings → SmartAttend → Location → While Using the App.';
+}
+
+export async function openAppSettings() {
+  try {
+    await Linking.openSettings();
+  } catch {
+    /* ignore */
+  }
+}
 
 function round6(n) {
   return Math.round(Number(n) * 1e6) / 1e6;
@@ -17,44 +39,164 @@ async function withTimeout(promise, ms) {
 /**
  * GPS for check-in/out. Address optional — check-in API must not wait on slow geocode.
  */
-export async function getCheckInLocationOptional(positionTimeoutMs = 10000) {
+/**
+ * GPS required for login / check-in / check-out (server geofence). Throws user-friendly errors.
+ */
+function positionFromWatch(timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let sub = null;
+    const timer = setTimeout(() => {
+      sub?.remove();
+      reject(new Error('timeout'));
+    }, timeoutMs);
+    Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.High,
+        distanceInterval: 0,
+        timeInterval: 1000,
+      },
+      (pos) => {
+        if (pos?.coords?.latitude != null && pos?.coords?.longitude != null) {
+          clearTimeout(timer);
+          sub?.remove();
+          resolve(pos);
+        }
+      }
+    )
+      .then((subscription) => {
+        sub = subscription;
+      })
+      .catch((e) => {
+        clearTimeout(timer);
+        reject(e);
+      });
+  });
+}
+
+async function readPosition(positionTimeoutMs) {
   try {
-    const servicesOn = await Location.hasServicesEnabledAsync();
-    if (!servicesOn) return null;
+    const last = await Location.getLastKnownPositionAsync();
+    if (last?.coords?.latitude != null && last?.coords?.longitude != null) {
+      return last;
+    }
+  } catch {
+    /* ignore */
+  }
 
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return null;
-
-    const position = await withTimeout(
+  const attempts = [
+    () =>
+      Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+        mayShowUserSettingsDialog: true,
+      }),
+    () =>
       Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
+        mayShowUserSettingsDialog: true,
       }),
-      positionTimeoutMs
-    );
+    () => positionFromWatch(Math.min(positionTimeoutMs, 15000)),
+  ];
 
-    const { latitude, longitude, accuracy } = position.coords;
-    if (latitude == null || longitude == null) return null;
-
-    const lat = round6(latitude);
-    const lng = round6(longitude);
-    let address = '';
-
+  for (const attempt of attempts) {
     try {
-      const places = await withTimeout(
-        Location.reverseGeocodeAsync({ latitude: lat, longitude: lng }),
-        3500
-      );
-      address = formatPlace(places?.[0]);
+      return await withTimeout(attempt(), positionTimeoutMs);
     } catch {
-      address = '';
+      /* next strategy */
     }
+  }
+  return null;
+}
 
-    return {
-      latitude: lat,
-      longitude: lng,
-      accuracy_m: accuracy ?? null,
-      address: address || formatCoords(lat, lng) || '',
-    };
+function coordsToPayload(position) {
+  const { latitude, longitude, accuracy } = position.coords;
+  const lat = round6(latitude);
+  const lng = round6(longitude);
+  return { lat, lng, accuracy, latitude: lat, longitude: lng, accuracy_m: accuracy ?? null };
+}
+
+async function attachAddress(payload) {
+  let address = '';
+  try {
+    const places = await withTimeout(
+      Location.reverseGeocodeAsync({ latitude: payload.latitude, longitude: payload.longitude }),
+      5000
+    );
+    address = formatPlace(places?.[0]);
+  } catch {
+    address = '';
+  }
+  return {
+    latitude: payload.latitude,
+    longitude: payload.longitude,
+    accuracy_m: payload.accuracy_m,
+    address: address || formatCoords(payload.latitude, payload.longitude) || '',
+  };
+}
+
+/**
+ * Call from a button press (Login / Check-in) so Android shows the system Allow/Deny dialog.
+ */
+export async function ensureLocationPermission() {
+  const servicesOn = await Location.hasServicesEnabledAsync();
+  if (!servicesOn) {
+    const err = new Error('Turn on Location in quick settings (GPS), then tap Login again.');
+    err.code = 'LOCATION_SERVICES_OFF';
+    throw err;
+  }
+
+  let permission = await Location.getForegroundPermissionsAsync();
+  if (permission.status !== 'granted') {
+    permission = await Location.requestForegroundPermissionsAsync();
+  }
+
+  if (permission.status === 'granted') {
+    return true;
+  }
+
+  const err = new Error(
+    permission.canAskAgain === false
+      ? 'Location is blocked. Allow Location for this app in Settings, then try again.'
+      : 'Tap Allow when your phone asks for location, then try Login again.'
+  );
+  err.code = 'LOCATION_PERMISSION_DENIED';
+  throw err;
+}
+
+export async function getRequiredLocation(positionTimeoutMs = 30000) {
+  await ensureLocationPermission();
+  const position = await readPosition(positionTimeoutMs);
+  if (!position?.coords) {
+    const err = new Error('Getting GPS fix… try again in a few seconds near a window or outdoors.');
+    err.code = 'LOCATION_NO_FIX';
+    throw err;
+  }
+  return attachAddress(coordsToPayload(position));
+}
+
+/** Check-in/out: try hard for GPS; WFH may continue without fix (server saves coords when present). */
+export async function getAttendanceLocation({ workFromHome = false } = {}) {
+  await ensureLocationPermission();
+
+  const position = await readPosition(workFromHome ? 25000 : 30000);
+  if (position?.coords) {
+    return attachAddress(coordsToPayload(position));
+  }
+
+  if (workFromHome) {
+    return null;
+  }
+
+  const err = new Error('Could not get GPS for check-in. Wait a few seconds and try again.');
+  err.code = 'LOCATION_NO_FIX';
+  throw err;
+}
+
+export async function getCheckInLocationOptional(positionTimeoutMs = 15000) {
+  try {
+    await ensureLocationPermission();
+    const position = await readPosition(positionTimeoutMs);
+    if (!position?.coords) return null;
+    return attachAddress(coordsToPayload(position));
   } catch {
     return null;
   }

@@ -29,6 +29,7 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
             'id', 'employee_id', 'email', 'first_name', 'last_name', 'full_name',
             'mobile', 'department', 'designation', 'joining_date', 'employment_type', 'is_staff',
             'profile_photo', 'profile_photo_url', 'is_active', 'is_active_account',
+            'work_from_home',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'employee_id', 'created_at', 'updated_at']
@@ -108,6 +109,7 @@ class EmployeeCreateSerializer(serializers.Serializer):
     employment_type = serializers.ChoiceField(
         choices=EmployeeProfile.EMPLOYMENT_CHOICES, default=EmployeeProfile.FULL_TIME
     )
+    work_from_home = serializers.BooleanField(required=False, default=False)
     profile_photo = serializers.ImageField(required=False, allow_null=True)
     employee_id = serializers.CharField(max_length=20, required=False, allow_blank=True)
 
@@ -155,6 +157,7 @@ class EmployeeCreateSerializer(serializers.Serializer):
             designation=validated_data.get('designation', ''),
             joining_date=validated_data.get('joining_date'),
             employment_type=validated_data.get('employment_type', EmployeeProfile.FULL_TIME),
+            work_from_home=bool(validated_data.get('work_from_home', False)),
         )
 
         if photo:
@@ -182,6 +185,7 @@ class EmployeeUpdateSerializer(serializers.Serializer):
     employment_type = serializers.ChoiceField(
         choices=EmployeeProfile.EMPLOYMENT_CHOICES, required=False
     )
+    work_from_home = serializers.BooleanField(required=False)
     employee_id = serializers.CharField(max_length=20, required=False)
 
     def validate_email(self, value):
@@ -222,7 +226,7 @@ class EmployeeUpdateSerializer(serializers.Serializer):
 
         profile_fields = [
             'mobile', 'department', 'designation', 'joining_date',
-            'employee_id', 'employment_type',
+            'employee_id', 'employment_type', 'work_from_home',
         ]
         if 'is_active' not in validated_data:
             profile_fields.append('is_active')

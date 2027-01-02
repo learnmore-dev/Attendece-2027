@@ -183,6 +183,15 @@ LEAVE_INCLUDE_NEXT_CALENDAR_YEAR = config(
     'LEAVE_INCLUDE_NEXT_CALENDAR_YEAR', default=False, cast=bool
 )
 
+# Office geofence (metres). Login + check-in/out need GPS; must be within radius unless WFH (admin).
+# Set OFFICE_GEOFENCE_ENFORCE=False in .env only to disable temporarily on a dev PC.
+OFFICE_GEOFENCE_ENFORCE = config('OFFICE_GEOFENCE_ENFORCE', default=True, cast=bool)
+OFFICE_GEOFENCE_RADIUS_M = config('OFFICE_GEOFENCE_RADIUS_M', default=100, cast=int)
+OFFICE_LOCATIONS = [
+    {'name': 'Office 1', 'latitude': 13.021606, 'longitude': 77.651380},
+    {'name': 'Office 2', 'latitude': 12.916644, 'longitude': 77.616528},
+]
+
 CORS_ALLOW_HEADERS = [
     'accept',
     'accept-encoding',

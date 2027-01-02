@@ -20,12 +20,17 @@ import {
   disableBiometricUnlock,
 } from './biometric';
 
-export async function login(loginId, password) {
+export async function login(loginId, password, location = null) {
   try {
-    const { data } = await api.post('/api/auth/login/', {
+    const body = {
       login: loginId.trim(),
       password,
-    });
+    };
+    if (location?.latitude != null && location?.longitude != null) {
+      body.latitude = location.latitude;
+      body.longitude = location.longitude;
+    }
+    const { data } = await api.post('/api/auth/login/', body);
     const payload = unwrap({ data });
     await saveTokens(payload.access, payload.refresh);
     await saveUser(payload.user);
@@ -124,7 +129,7 @@ export async function loginWithBiometric() {
   }
   const ok = await promptBiometric('SmartAttend — sign in');
   if (!ok) {
-    throw new Error('Biometric verify cancel ya fail ho gaya.');
+    throw new Error('Biometric verification was cancelled or failed.');
   }
   try {
     await refreshAccessToken();

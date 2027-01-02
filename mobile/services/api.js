@@ -9,20 +9,19 @@ import {
 } from './storage';
 
 const extra = Constants.expoConfig?.extra ?? {};
-const baseURL = resolveServiceUrl(
-  process.env.EXPO_PUBLIC_API_URL || extra.apiUrl || '',
-  8000
-);
+
+/** Re-resolve each request — hostUri is empty on first import in Expo Go. */
+export function getApiBaseUrl() {
+  return resolveServiceUrl(
+    process.env.EXPO_PUBLIC_API_URL || extra.apiUrl || '',
+    8000
+  );
+}
 
 const api = axios.create({
-  baseURL,
   timeout: 12000,
   headers: { 'Content-Type': 'application/json' },
 });
-
-export function getApiBaseUrl() {
-  return baseURL;
-}
 
 let refreshPromise = null;
 let onSessionExpired = null;
@@ -53,7 +52,7 @@ export function getApiErrorMessage(error) {
 async function refreshAccessToken() {
   const refresh = await getRefreshToken();
   if (!refresh) throw new Error('No refresh token');
-  const { data } = await axios.post(`${baseURL}/api/auth/refresh/`, {
+  const { data } = await axios.post(`${getApiBaseUrl()}/api/auth/refresh/`, {
     refresh,
   });
   const access = data.access ?? data?.data?.access;
@@ -63,6 +62,7 @@ async function refreshAccessToken() {
 }
 
 api.interceptors.request.use(async (config) => {
+  config.baseURL = getApiBaseUrl();
   const token = await getAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -99,7 +99,7 @@ api.interceptors.response.use(
     }
     if (!error.response) {
       const err = new Error(
-        `Cannot reach server at ${baseURL}. PC hotspot/Wi‑Fi same network? Django: runserver 0.0.0.0:8000, firewall allow port 8000.`
+        `Cannot reach server at ${getApiBaseUrl()}. Same Wi‑Fi? Django: runserver 0.0.0.0:8000. Phone browser try: ${getApiBaseUrl()}/api/attendance/settings/`
       );
       err.code = 'NETWORK';
       return Promise.reject(err);
@@ -123,4 +123,4 @@ export function unwrap(response) {
 }
 
 export default api;
-export { baseURL, refreshAccessToken };
+export { refreshAccessToken };

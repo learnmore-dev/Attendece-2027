@@ -16,6 +16,7 @@ from .serializers import (
     ForgotPasswordSerializer, ResetPasswordSerializer,
 )
 from utils.response import success_response, error_response
+from utils.geofence import location_allowed_for_login
 from .password_reset_email import send_password_reset_email
 
 User = get_user_model()
@@ -34,6 +35,15 @@ class LoginView(APIView):
                 status_code=status.HTTP_401_UNAUTHORIZED
             )
         user = serializer.validated_data['user']
+        geo = location_allowed_for_login(
+            user,
+            request.data.get('latitude'),
+            request.data.get('longitude'),
+        )
+        if geo:
+            msg, code = geo
+            return error_response(message=msg, error_code=code, status_code=status.HTTP_403_FORBIDDEN)
+
         refresh = RefreshToken.for_user(user)
 
         profile_data = None

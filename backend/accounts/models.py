@@ -66,6 +66,10 @@ class EmployeeProfile(models.Model):
         upload_to='profile_photos/', null=True, blank=True
     )
     is_active = models.BooleanField(default=True)
+    work_from_home = models.BooleanField(
+        default=False,
+        help_text='If enabled, employee may sign in and mark attendance from any location.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
